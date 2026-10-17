@@ -5,6 +5,19 @@ window.__chessEnhancerLoaded = true;
 const STYLE_ID = "chess-enhancer-style";
 const ADDED_FLAIR_CLASS = "ce-added-flair";
 const FLAIR_CATALOG_KEY = "flairCatalog";
+const TITLE_TOOLTIP_ID = "ce-title-tooltip";
+const TITLE_NAMES = {
+  GM: "Grandmaster",
+  IM: "International Master",
+  FM: "FIDE Master",
+  CM: "Candidate Master",
+  WGM: "Woman Grandmaster",
+  WIM: "Woman International Master",
+  WFM: "Woman FIDE Master",
+  WCM: "Woman Candidate Master",
+  NM: "National Master",
+  WNM: "Woman National Master"
+};
 const REGION_NAMES = new Intl.DisplayNames(["de"], { type: "region" });
 const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
@@ -220,6 +233,7 @@ function addStyles() {
   style.textContent = `
     .ce-hidden-flair { display: none !important; }
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
+    #${TITLE_TOOLTIP_ID} { position: fixed; z-index: 2147483000; display: none; padding: 6px 10px; border-radius: 6px; color: #fff; background: #262522; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); font: 600 12px/1.3 sans-serif; pointer-events: none; white-space: nowrap; }
     .ce-player-hide-title .cc-user-title-component,
     .ce-player-hide-title [data-test-element="user-tagline-title"] { display: none !important; }
     .ce-zen-no-avatar .cc-avatar-component, .ce-zen-no-avatar .player-row-avatar { visibility: hidden !important; }
@@ -309,9 +323,14 @@ function updateTitle(usernameElement, settingsForPlayer) {
       } else {
         title.removeAttribute("v-tooltip");
       }
+      if (title.dataset.ceOriginalTooltipId !== undefined) {
+        title.setAttribute("data-tooltip-id", title.dataset.ceOriginalTooltipId);
+      }
       delete title.dataset.ceOriginalTitle;
       delete title.dataset.ceHadTooltip;
       delete title.dataset.ceOriginalTooltip;
+      delete title.dataset.ceOriginalTooltipId;
+      delete title.dataset.ceCustomTitle;
     }
     return;
   }
@@ -328,11 +347,51 @@ function updateTitle(usernameElement, settingsForPlayer) {
     title.dataset.ceOriginalTitle = title.textContent;
     title.dataset.ceHadTooltip = String(title.hasAttribute("v-tooltip"));
     title.dataset.ceOriginalTooltip = title.getAttribute("v-tooltip") || "";
+    if (title.hasAttribute("data-tooltip-id")) {
+      title.dataset.ceOriginalTooltipId = title.getAttribute("data-tooltip-id");
+    }
   }
 
   if (title.textContent !== desiredTitle) title.textContent = desiredTitle;
-  if (title.getAttribute("v-tooltip") !== desiredTitle) title.setAttribute("v-tooltip", desiredTitle);
+  // Der native Chess.com-Tooltip zeigt sonst den Originaltitel; stattdessen greift der eigene Tooltip.
+  title.removeAttribute("data-tooltip-id");
+  if (title.dataset.ceCustomTitle !== desiredTitle) title.dataset.ceCustomTitle = desiredTitle;
 }
+
+function showTitleTooltip(title) {
+  const text = title.dataset.ceCustomTitle;
+  if (!text) return;
+  let tip = document.getElementById(TITLE_TOOLTIP_ID);
+  if (!tip) {
+    tip = document.createElement("div");
+    tip.id = TITLE_TOOLTIP_ID;
+    document.documentElement.append(tip);
+  }
+  tip.textContent = TITLE_NAMES[text.toUpperCase()] || text;
+  tip.style.display = "block";
+
+  const rect = title.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  // Oberer Spieler: Tooltip nach unten, sonst nach oben
+  const below = Boolean(title.closest(".board-layout-top")) || rect.top < tipRect.height + 16;
+  const top = below ? rect.bottom + 8 : rect.top - tipRect.height - 8;
+  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - tipRect.width / 2), window.innerWidth - tipRect.width - 8);
+  tip.style.top = `${top}px`;
+  tip.style.left = `${left}px`;
+}
+
+function hideTitleTooltip() {
+  const tip = document.getElementById(TITLE_TOOLTIP_ID);
+  if (tip) tip.style.display = "none";
+}
+
+document.addEventListener("mouseover", (event) => {
+  const title = event.target instanceof Element ? event.target.closest("[data-ce-custom-title]") : null;
+  if (title) showTitleTooltip(title);
+}, true);
+document.addEventListener("mouseout", (event) => {
+  if (event.target instanceof Element && event.target.closest("[data-ce-custom-title]")) hideTitleTooltip();
+}, true);
 
 function updateCountryFlag(usernameElement, settingsForPlayer) {
   const userBlock = usernameElement.closest(".cc-user-block-component");
