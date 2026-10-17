@@ -3,6 +3,12 @@
   "name": "ChessEnhancer",
   "version": "0.1.0",
   "description": "Passe Namen, Titel, Ratings und Flair in deiner chess.com-Ansicht an.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "storage"
   ],
@@ -19,6 +25,10 @@
     }
   ],
   "action": {
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    },
     "default_popup": "popup.html",
     "default_title": "ChessEnhancer"
   }
