@@ -436,6 +436,7 @@ const playerCard = (prefix, index, placeholder) => `
       <p class="note" data-flair-hint="${prefix}"></p>
       <div class="flair-list" data-flair-list="${prefix}"></div>
     </div>
+    <button class="btn secondary block" type="button" data-reset-player="${prefix}">Zurücksetzen</button>
   </section>`;
 
 const TEMPLATE = `
@@ -914,6 +915,16 @@ for (const button of namesForm.querySelectorAll("[data-flair-editor]")) {
     const panel = namesForm.querySelector(`[data-flair-panel="${prefix}"]`);
     panel.hidden = !panel.hidden;
     if (!panel.hidden) renderFlairEditor(prefix, readSelectedFlairs(prefix));
+  });
+}
+
+for (const button of namesForm.querySelectorAll("[data-reset-player]")) {
+  button.addEventListener("click", () => {
+    const prefix = button.dataset.resetPlayer;
+    const username = namesForm.elements.namedItem(`${prefix}-username`).value;
+    populatePlayer(prefix, { username });
+    namesDirty = true;
+    namesForm.requestSubmit();
   });
 }
 
