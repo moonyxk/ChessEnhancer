@@ -1,0 +1,29 @@
+# ChessEnhancer – Copilot-Anweisungen
+
+Private Chrome-Erweiterung (Manifest V3, reines JavaScript, kein Build-Schritt, keine Dependencies), die Spielernamen auf chess.com **nur lokal in der eigenen Ansicht** ändert. UI-Texte, Kommentare und README sind auf Deutsch – neue Texte ebenfalls auf Deutsch schreiben.
+
+## Build, Test, Lint
+
+Es gibt weder Build noch Tests noch Linter. Nützlich sind:
+- Syntaxprüfung: `node --check content.js` und `node --check popup.js`
+- Manuell testen: Erweiterung über `chrome://extensions` (Entwicklermodus → „Entpackte Erweiterung laden“) laden. Nach jeder Dateiänderung die Erweiterung **neu laden** und danach den chess.com-Tab per `F5` neu laden.
+- Logik von `content.js` lässt sich ohne Browser mit `jsdom` prüfen (temporär außerhalb des Repos installieren; `chrome.storage`/`chrome.runtime` mocken, `content.js` per `window.eval` ausführen). `node_modules`/`package.json` nicht ins Repo legen.
+
+## Architektur
+
+Drei Teile, die über `chrome.storage.local` und Nachrichten zusammenspielen:
+
+- `popup.html` / `popup.css` / `popup.js`: Popup mit Tabs (derzeit nur **Namen**). Schreibt `{ playerOne, playerTwo }` (je `{ username, name }`) nach `chrome.storage.local`.
+- `content.js`: Wird auf `chess.com` per Manifest injiziert (`document_idle`). Liest die Einstellungen, ersetzt Texte in den Spielerzeilen und wendet sie über `MutationObserver` + `storage.onChanged` erneut an, wenn chess.com neu rendert oder sich die Einstellungen ändern.
+- Popup ↔ Content-Script: `GET_PAGE_DATA`, `GET_VISIBLE_PLAYERS`, `APPLY_SETTINGS` (`chrome.tabs.sendMessage`). Fehlt das Content-Script im Tab („Receiving end does not exist“), injiziert `popup.js` es per `chrome.scripting.executeScript` nach (`sendToChessPage`).
+
+## Konventionen
+
+- **Zuordnung über Benutzernamen:** `content.js` ersetzt nur Zeilen, deren *Originalname* auf der Seite dem gespeicherten `username` entspricht (Vergleich über `normalizeUsername`). Das Feld „Benutzername“ ist also der Name, der auf der Seite steht; „Anzeigename“ (`name`) ist der Ersatz. Das Popup übernimmt beim Öffnen die Namen der Seite und verwirft den alten Anzeigenamen, wenn sich der Benutzername ändert.
+- **Originalwerte merken:** Originaltexte stehen in `data-ce-*`-Attributen (`ceOriginalName`, `ceDisplayedName`). `getOriginalUsername` muss genutzt werden, statt `textContent` direkt zu lesen, sonst wird der bereits ersetzte Name als Original erkannt.
+- **Selektoren:** Spielerzeilen sind `.player-row-component`, Benutzername `[data-test-element="user-tagline-username"]` bzw. `.cc-user-username-component` (gilt auch für Bot-Partien unter `/play/computer`). Neue Selektoren zentral als Konstanten am Anfang von `content.js` pflegen.
+- **Idempotenz:** `applySettings` läuft häufig (Observer, debounced mit 100 ms) und muss DOM nur ändern, wenn sich der Wert unterscheidet, sonst entstehen Observer-Schleifen.
+- `content.js` ist in eine IIFE mit Guard `window.__chessEnhancerLoaded` gekapselt, weil es mehrfach injiziert werden kann.
+- Neue Popup-Tabs: Button mit `data-tab="x"` in `.tabs` und Panel mit `data-panel="x"` ergänzen; `selectTab` in `popup.js` schaltet um.
+- `content.js` enthält noch (derzeit im Popup nicht erreichbare) Logik für Titel, Rating und Flair. Beim Entfernen oder Reaktivieren dieser Funktionen README und Popup mit anpassen.
+- Berechtigungen minimal halten (`storage`, `scripting`, Host nur `chess.com`); Daten nie an einen Server senden.

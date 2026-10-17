@@ -1,3 +1,7 @@
+(() => {
+if (window.__chessEnhancerLoaded) return;
+window.__chessEnhancerLoaded = true;
+
 const STYLE_ID = "chess-enhancer-style";
 const ADDED_FLAIR_CLASS = "ce-added-flair";
 const PLAYER_ROW_SELECTOR = ".player-row-component";
@@ -32,8 +36,12 @@ function getRowUsernameElement(row) {
 }
 
 function getOriginalUsername(element) {
-  if (element.dataset.ceOriginalName === undefined) {
-    element.dataset.ceOriginalName = element.textContent.trim();
+  const current = element.textContent.trim();
+  const isOurText = current === element.dataset.ceOriginalName || current === element.dataset.ceDisplayedName;
+  // chess.com kann das Element bei einer neuen Partie wiederverwenden
+  if (element.dataset.ceOriginalName === undefined || (current && !isOurText)) {
+    element.dataset.ceOriginalName = current;
+    delete element.dataset.ceDisplayedName;
   }
   return element.dataset.ceOriginalName;
 }
@@ -55,6 +63,7 @@ function updateName(usernameElement, settingsForPlayer) {
   if (usernameElement.textContent.trim() !== desiredName) {
     usernameElement.textContent = desiredName;
   }
+  usernameElement.dataset.ceDisplayedName = desiredName;
 }
 
 function updateTitle(usernameElement, settingsForPlayer) {
@@ -196,6 +205,7 @@ function rowFlairs(row) {
 
   for (const image of images) {
     if (image.closest(".cc-avatar-component, .player-row-avatar, .cc-country-flag-component, .captured-pieces")) continue;
+    if (image.classList.contains(ADDED_FLAIR_CLASS)) continue;
 
     const src = image.currentSrc || image.src;
     if (!src || !/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) continue;
@@ -291,3 +301,4 @@ const observer = new MutationObserver((records) => {
   if (hasPlayerRowChanges) scheduleApply();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
+})();

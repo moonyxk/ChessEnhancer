@@ -12,10 +12,15 @@
         <div class="brand-mark" aria-hidden="true">♞</div>
         <div>
           <p class="eyebrow">CHESS.COM</p>
-          <h1>Spieleranzeige</h1>
+          <h1>ChessEnhancer</h1>
         </div>
       </header>
-      <p class="intro">Namen, Titel, Rating und Flair für beide Spieler anpassen.</p>
+      <nav class="tabs" role="tablist" aria-label="Bereiche">
+        <button class="tab" id="tab-names" type="button" role="tab" aria-selected="true" aria-controls="panel-names" data-tab="names">Namen</button>
+      </nav>
+
+      <section class="tab-panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names">
+      <p class="intro">Der Benutzername muss dem Namen auf der Seite entsprechen. Der Anzeigename ersetzt ihn nur in deiner Ansicht.</p>
       <button class="detect-button" id="detect-players" type="button">Spieler dieser Partie erkennen</button>
 
       <form id="player-form">
@@ -28,32 +33,10 @@
             chess.com-Benutzername <span class="required">Pflichtfeld</span>
             <input name="one-username" autocomplete="off" placeholder="z. B. Hikaru" required>
           </label>
-          <div class="field-row">
-            <label>
-              Anzeigename
-              <input name="one-name" autocomplete="off" placeholder="Unverändert">
-            </label>
-            <label>
-              Titel
-              <input name="one-title" autocomplete="off" placeholder="GM, IM, FM …">
-            </label>
-          </div>
-          <label class="rating-label">
-            Rating
-            <input name="one-rating" type="number" min="0" max="4000" inputmode="numeric" placeholder="Unverändert">
+          <label class="name-label">
+            Neuer Anzeigename
+            <input name="one-name" autocomplete="off" placeholder="Unverändert">
           </label>
-          <div class="flair-row">
-            <label class="check-label">
-              <input name="one-hide-flair" type="checkbox">
-              <span>Flair ausblenden</span>
-            </label>
-            <label class="flair-select-label">
-              Flair von chess.com auswählen
-              <select name="one-flair">
-                <option value="">Kein zusätzliches Flair</option>
-              </select>
-            </label>
-          </div>
         </section>
 
         <section class="player-card" aria-labelledby="player-two-heading">
@@ -65,32 +48,10 @@
             chess.com-Benutzername <span class="required">Pflichtfeld</span>
             <input name="two-username" autocomplete="off" placeholder="z. B. MagnusCarlsen" required>
           </label>
-          <div class="field-row">
-            <label>
-              Anzeigename
-              <input name="two-name" autocomplete="off" placeholder="Unverändert">
-            </label>
-            <label>
-              Titel
-              <input name="two-title" autocomplete="off" placeholder="GM, IM, FM …">
-            </label>
-          </div>
-          <label class="rating-label">
-            Rating
-            <input name="two-rating" type="number" min="0" max="4000" inputmode="numeric" placeholder="Unverändert">
+          <label class="name-label">
+            Neuer Anzeigename
+            <input name="two-name" autocomplete="off" placeholder="Unverändert">
           </label>
-          <div class="flair-row">
-            <label class="check-label">
-              <input name="two-hide-flair" type="checkbox">
-              <span>Flair ausblenden</span>
-            </label>
-            <label class="flair-select-label">
-              Flair von chess.com auswählen
-              <select name="two-flair">
-                <option value="">Kein zusätzliches Flair</option>
-              </select>
-            </label>
-          </div>
         </section>
 
         <div class="form-footer">
@@ -98,6 +59,7 @@
           <button type="submit">Änderungen speichern</button>
         </div>
       </form>
+      </section>
       <footer>Deine Einstellungen werden nur in diesem Browser gespeichert.</footer>
     </main>
     <script src="popup.js"></script>
