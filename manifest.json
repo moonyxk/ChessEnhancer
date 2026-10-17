@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ChessEnhancer",
-  "version": "0.6.0",
-  "description": "Passe Namen, ZEN, Tier und dein tägliches Spiellimit in deiner chess.com-Ansicht an – per Menü direkt in der Sidebar.",
+  "version": "0.8.0",
+  "description": "Passe Anzeigenamen, Titel, Elo, Flaggen, Flair, ZEN, Tier und dein tägliches Spiellimit in deiner chess.com-Ansicht an.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

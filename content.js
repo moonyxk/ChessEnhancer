@@ -4,6 +4,8 @@ window.__chessEnhancerLoaded = true;
 
 const STYLE_ID = "chess-enhancer-style";
 const ADDED_FLAIR_CLASS = "ce-added-flair";
+const FLAIR_CATALOG_KEY = "flairCatalog";
+const REGION_NAMES = new Intl.DisplayNames(["de"], { type: "region" });
 const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
 const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
@@ -218,11 +220,12 @@ function addStyles() {
   style.textContent = `
     .ce-hidden-flair { display: none !important; }
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
-    .ce-player-title { margin-inline-end: 4px; font-weight: 700; }
+    .ce-player-hide-title .cc-user-title-component,
+    .ce-player-hide-title [data-test-element="user-tagline-title"] { display: none !important; }
     .ce-zen-no-avatar .cc-avatar-component, .ce-zen-no-avatar .player-row-avatar { visibility: hidden !important; }
     .ce-zen-no-flag .cc-country-flag-component { display: none !important; }
     .ce-zen-no-title .cc-user-title-component, .ce-zen-no-title [data-test-element="user-tagline-title"] { display: none !important; }
-    .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i] { display: none !important; }
+    .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i], .ce-zen-no-flair .${ADDED_FLAIR_CLASS} { display: none !important; }
     .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
     .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
     .ce-daily-limit-hidden { display: none !important; }
@@ -293,22 +296,87 @@ function updateTitle(usernameElement, settingsForPlayer) {
   const userBlock = usernameElement.closest(".cc-user-block-component");
   if (!userBlock) return;
 
-  let title = userBlock.querySelector(":scope > .ce-player-title");
+  let title = userBlock.querySelector(":scope > .cc-user-title-component");
   const desiredTitle = settingsForPlayer.title?.trim() || "";
 
   if (!desiredTitle) {
-    title?.remove();
+    if (title?.dataset.ceTitleCreated === "true") {
+      title.remove();
+    } else if (title?.dataset.ceOriginalTitle !== undefined) {
+      title.textContent = title.dataset.ceOriginalTitle;
+      if (title.dataset.ceHadTooltip === "true") {
+        title.setAttribute("v-tooltip", title.dataset.ceOriginalTooltip || "");
+      } else {
+        title.removeAttribute("v-tooltip");
+      }
+      delete title.dataset.ceOriginalTitle;
+      delete title.dataset.ceHadTooltip;
+      delete title.dataset.ceOriginalTooltip;
+    }
     return;
   }
 
   if (!title) {
-    title = document.createElement("span");
-    title.className = "ce-player-title";
-    title.dataset.chessEnhancer = "title";
-    usernameElement.insertAdjacentElement("beforebegin", title);
+    title = document.createElement("div");
+    title.className = "cc-user-title-component cc-text-x-large-bold";
+    title.dataset.ceTitleCreated = "true";
+    usernameElement.before(title);
+  } else if (title.dataset.ceTitleCreated !== "true" && title.dataset.ceOriginalTitle === undefined) {
+    title.dataset.ceOriginalTitle = title.textContent;
+    title.dataset.ceHadTooltip = String(title.hasAttribute("v-tooltip"));
+    title.dataset.ceOriginalTooltip = title.getAttribute("v-tooltip") || "";
   }
 
   if (title.textContent !== desiredTitle) title.textContent = desiredTitle;
+  if (title.getAttribute("v-tooltip") !== desiredTitle) title.setAttribute("v-tooltip", desiredTitle);
+}
+
+function updateCountryFlag(usernameElement, settingsForPlayer) {
+  const userBlock = usernameElement.closest(".cc-user-block-component");
+  if (!userBlock) return;
+
+  let flag = userBlock.querySelector(":scope > .cc-country-flag-component");
+  const country = /^[a-z]{2}$/i.test(settingsForPlayer.country || "")
+    ? settingsForPlayer.country.toLowerCase()
+    : "";
+
+  if (!country) {
+    if (flag?.dataset.ceFlagCreated === "true") {
+      flag.remove();
+    } else if (flag?.dataset.ceOriginalClass !== undefined) {
+      flag.className = flag.dataset.ceOriginalClass;
+      if (flag.dataset.ceHadTooltip === "true") {
+        flag.setAttribute("v-tooltip", flag.dataset.ceOriginalTooltip || "");
+      } else {
+        flag.removeAttribute("v-tooltip");
+      }
+      delete flag.dataset.ceOriginalClass;
+      delete flag.dataset.ceHadTooltip;
+      delete flag.dataset.ceOriginalTooltip;
+    }
+    return;
+  }
+
+  if (!flag) {
+    flag = document.createElement("div");
+    flag.className = "cc-country-flag-component cc-country-flag-large";
+    flag.dataset.cy = "country-flag";
+    flag.dataset.ceFlagCreated = "true";
+    usernameElement.insertAdjacentElement("afterend", flag);
+  } else if (flag.dataset.ceFlagCreated !== "true" && flag.dataset.ceOriginalClass === undefined) {
+    flag.dataset.ceOriginalClass = flag.className;
+    flag.dataset.ceHadTooltip = String(flag.hasAttribute("v-tooltip"));
+    flag.dataset.ceOriginalTooltip = flag.getAttribute("v-tooltip") || "";
+  }
+
+  const countryClass = `country-${country}`;
+  if (!flag.classList.contains(countryClass)) {
+    [...flag.classList].filter((className) => /^country-[a-z]{2}$/i.test(className))
+      .forEach((className) => flag.classList.remove(className));
+    flag.classList.add(countryClass);
+  }
+  const countryName = REGION_NAMES.of(country.toUpperCase()) || country.toUpperCase();
+  if (flag.getAttribute("v-tooltip") !== countryName) flag.setAttribute("v-tooltip", countryName);
 }
 
 function updateRating(row, usernameElement, settingsForPlayer) {
@@ -456,39 +524,45 @@ function updateZenClasses(row, zen, isOwn) {
 }
 
 function updateFlair(row, usernameElement, settingsForPlayer) {
-  row.querySelectorAll(".ce-hidden-flair").forEach((element) => {
-    element.classList.remove("ce-hidden-flair");
-  });
-
-  const flairElements = row.querySelectorAll(
-    '[class*="flair" i], [class*="badge" i], [data-test-element*="flair" i]'
-  );
-
-  if (settingsForPlayer.hideFlair) {
-    flairElements.forEach((element) => {
-      if (!element.classList.contains(ADDED_FLAIR_CLASS)) {
-        element.classList.add("ce-hidden-flair");
-      }
-    });
-  }
-
-  const addedFlair = row.querySelector(`.${ADDED_FLAIR_CLASS}`);
-  const flair = settingsForPlayer.flair || "";
-  if (!flair) {
-    addedFlair?.remove();
+  const userBlock = usernameElement.closest(".cc-user-block-component") || row;
+  const selectedFlairs = Array.isArray(settingsForPlayer.flairs) ? settingsForPlayer.flairs : null;
+  const images = [...userBlock.querySelectorAll('[class*="flair" i] img, img[src*="/chess-flair/"], img[data-cy="cc-flair"]')];
+  if (!selectedFlairs) {
+    images.forEach((image) => image.classList.remove("ce-hidden-flair"));
+    userBlock.querySelectorAll(`.${ADDED_FLAIR_CLASS}`).forEach((image) => image.remove());
     return;
   }
 
-  if (addedFlair?.getAttribute("src") === flair) return;
-  addedFlair?.remove();
+  const visibleSources = new Set();
+  for (const image of images) {
+    if (image.classList.contains(ADDED_FLAIR_CLASS)) continue;
+    const src = image.currentSrc || image.src;
+    if (!src) continue;
+    if (selectedFlairs.includes(src)) {
+      image.classList.remove("ce-hidden-flair");
+      visibleSources.add(src);
+    } else {
+      image.classList.add("ce-hidden-flair");
+    }
+  }
 
-  const image = document.createElement("img");
-  image.className = ADDED_FLAIR_CLASS;
-  image.dataset.chessEnhancer = "flair";
-  image.src = flair;
-  image.alt = "Chess.com-Flair";
-  image.title = "Chess.com-Flair";
-  usernameElement.insertAdjacentElement("afterend", image);
+  userBlock.querySelectorAll(`.${ADDED_FLAIR_CLASS}`).forEach((image) => {
+    if (!selectedFlairs.includes(image.getAttribute("src"))) image.remove();
+    else visibleSources.add(image.getAttribute("src"));
+  });
+
+  for (const src of selectedFlairs) {
+    if (visibleSources.has(src)) continue;
+    const catalogItem = settings.flairCatalog?.find((item) => item.src === src);
+    if (!catalogItem) continue;
+    const image = document.createElement("img");
+    image.className = `${ADDED_FLAIR_CLASS} flair-rpc-component flair-rpc-large`;
+    image.dataset.chessEnhancer = "flair";
+    image.src = src;
+    image.alt = catalogItem.label || "Chess.com-Flair";
+    image.title = catalogItem.label || "Chess.com-Flair";
+    userBlock.append(image);
+  }
 }
 
 function findCustomPlayer(originalName) {
@@ -523,9 +597,17 @@ function applyRow(row, rows, zen, tierEnabled) {
     updateName(usernameElement, customPlayer || {}, zenName);
   }
   if (customPlayer) {
+    const showTitle = customPlayer.showTitle !== false;
+    row.classList.toggle("ce-player-hide-title", !showTitle);
     updateTitle(usernameElement, customPlayer);
+    updateCountryFlag(usernameElement, customPlayer);
     if (!ratingMask) updateRating(row, usernameElement, customPlayer);
     updateFlair(row, usernameElement, customPlayer);
+  } else {
+    row.classList.remove("ce-player-hide-title");
+    updateTitle(usernameElement, {});
+    updateCountryFlag(usernameElement, {});
+    updateFlair(row, usernameElement, {});
   }
 
   updateZenClasses(row, zen, isOwn);
@@ -545,8 +627,34 @@ function applySettings() {
 
   const rows = playerRows();
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
+  applyProfileUsers();
   applyTierPages(tierEnabled);
   applyDailyGameLimit();
+}
+
+function applyProfileUsers() {
+  for (const usernameElement of document.querySelectorAll(USERNAME_SELECTOR)) {
+    if (usernameElement.closest(PLAYER_ROW_SELECTOR)) continue;
+    const originalName = getOriginalUsername(usernameElement);
+    if (!originalName) continue;
+
+    const customPlayer = findCustomPlayer(originalName);
+    if (!customPlayer && usernameElement.dataset.ceDisplayedName === undefined) continue;
+    const userBlock = usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement;
+    if (customPlayer) {
+      userBlock?.classList.toggle("ce-player-hide-title", customPlayer.showTitle === false);
+      updateName(usernameElement, customPlayer);
+      updateTitle(usernameElement, customPlayer);
+      updateCountryFlag(usernameElement, customPlayer);
+      updateFlair(userBlock, usernameElement, customPlayer);
+    } else {
+      userBlock?.classList.remove("ce-player-hide-title");
+      updateName(usernameElement, {});
+      updateTitle(usernameElement, {});
+      updateCountryFlag(usernameElement, {});
+      updateFlair(userBlock, usernameElement, {});
+    }
+  }
 }
 
 function scheduleApply() {
@@ -596,24 +704,71 @@ function getPageData() {
     .slice(0, 2);
 }
 
+let flairCatalogTimer;
+function scheduleFlairCatalogCapture() {
+  if (!/^\/settings\/profile\/?$/i.test(location.pathname)) return;
+  clearTimeout(flairCatalogTimer);
+  flairCatalogTimer = setTimeout(() => {
+    const catalog = new Map();
+    const addCatalogItem = (src, label) => {
+      if (!/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) return;
+      catalog.set(src, { src, label: (label || "Chess.com-Flair").slice(0, 80) });
+    };
+    for (const image of document.querySelectorAll("img[src]")) {
+      const src = image.currentSrc || image.src;
+      const context = image.closest('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]');
+      if (!/\/chess-flair\//i.test(src) && !context) continue;
+      const label = image.alt?.trim()
+        || image.title?.trim()
+        || context?.getAttribute("aria-label")?.trim()
+        || context?.textContent?.trim()
+        || "Chess.com-Flair";
+      addCatalogItem(src, label);
+    }
+    for (const element of document.querySelectorAll('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]')) {
+      const background = getComputedStyle(element).backgroundImage;
+      const src = background.match(/^url\(["']?(.*?)["']?\)$/i)?.[1];
+      if (src) addCatalogItem(src, element.getAttribute("aria-label") || element.textContent.trim());
+    }
+    if (!catalog.size) return;
+
+    chrome.storage.local.get(FLAIR_CATALOG_KEY).then((saved) => {
+      const merged = new Map((Array.isArray(saved[FLAIR_CATALOG_KEY]) ? saved[FLAIR_CATALOG_KEY] : [])
+        .filter((item) => item && typeof item.src === "string")
+        .map((item) => [item.src, item]));
+      for (const item of catalog.values()) merged.set(item.src, item);
+      const flairCatalog = [...merged.values()].sort((left, right) => left.label.localeCompare(right.label));
+      if (JSON.stringify(saved[FLAIR_CATALOG_KEY] || []) === JSON.stringify(flairCatalog)) return undefined;
+      return chrome.storage.local.set({ [FLAIR_CATALOG_KEY]: flairCatalog });
+    }).catch((error) => console.error("ChessEnhancer: Flair-Katalog konnte nicht gespeichert werden.", error));
+  }, 500);
+}
+
 // Namen stellt applySettings wieder her; hier werden nur die übrigen Felder des alten Spielers zurückgesetzt.
 function clearOldPlayer(oldPlayer) {
   const targetUsername = normalizeUsername(oldPlayer?.username);
   if (!targetUsername) return;
 
-  for (const row of playerRows()) {
-    const usernameElement = getRowUsernameElement(row);
+  for (const usernameElement of document.querySelectorAll(USERNAME_SELECTOR)) {
     if (!usernameElement || normalizeUsername(getOriginalUsername(usernameElement)) !== targetUsername) continue;
 
     updateTitle(usernameElement, {});
-    updateRating(row, usernameElement, {});
-    updateFlair(row, usernameElement, {});
+    usernameElement.closest(".cc-user-block-component")?.classList.remove("ce-player-hide-title");
+    updateCountryFlag(usernameElement, {});
+    const row = usernameElement.closest(PLAYER_ROW_SELECTOR);
+    if (row) {
+      row.classList.remove("ce-player-hide-title");
+      updateRating(row, usernameElement, {});
+      updateFlair(row, usernameElement, {});
+    } else {
+      updateFlair(usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement, usernameElement, {});
+    }
   }
 }
 
 function loadSettings() {
-  return chrome.storage.local.get(STORAGE_KEYS).then((savedSettings) => {
-    settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {}, ...savedSettings };
+  return chrome.storage.local.get([...STORAGE_KEYS, FLAIR_CATALOG_KEY]).then((savedSettings) => {
+    settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {}, flairCatalog: [], ...savedSettings };
   });
 }
 
@@ -631,7 +786,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
   }
 
-  for (const key of STORAGE_KEYS) {
+  for (const key of [...STORAGE_KEYS, FLAIR_CATALOG_KEY]) {
     if (!changes[key]) continue;
 
     const previous = settings[key] || {};
@@ -675,22 +830,27 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 const observer = new MutationObserver((records) => {
+  scheduleFlairCatalogCapture();
   const isRelevant = (element) => element instanceof Element
     && (element.closest(PLAYER_ROW_SELECTOR) || element.closest(TIER_WATCH_SELECTOR)
-      || element.closest(DAILY_GAME_START_SELECTOR));
+      || element.closest(DAILY_GAME_START_SELECTOR) || element.closest(".cc-user-block-component")
+      || element.closest(USERNAME_SELECTOR));
   const hasRelevantChanges = records.some((record) => {
     if (isRelevant(record.target instanceof Element ? record.target : record.target.parentElement)) return true;
     return [...record.addedNodes, ...record.removedNodes].some((node) => (
       node instanceof Element
       && (node.matches(PLAYER_ROW_SELECTOR) || node.querySelector(PLAYER_ROW_SELECTOR)
         || node.matches(TIER_WATCH_SELECTOR) || node.querySelector(TIER_WATCH_SELECTOR)
-        || node.matches(DAILY_GAME_START_SELECTOR) || node.querySelector(DAILY_GAME_START_SELECTOR))
+        || node.matches(DAILY_GAME_START_SELECTOR) || node.querySelector(DAILY_GAME_START_SELECTOR)
+        || node.matches(USERNAME_SELECTOR) || node.querySelector(USERNAME_SELECTOR)
+        || node.matches(".cc-user-block-component") || node.querySelector(".cc-user-block-component"))
     ));
   });
 
   if (hasRelevantChanges) scheduleApply();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+scheduleFlairCatalogCapture();
 document.addEventListener("click", blockDailyGameStart, true);
 // Schmale Schnittstelle für menu.js (gleiche isolierte Welt)
 window.__chessEnhancerApi = { getPageData };

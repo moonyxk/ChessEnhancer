@@ -1,6 +1,6 @@
 # ChessEnhancer
 
-Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern, der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen, und zwar nur in der eigenen Browseransicht. Bedient wird alles über ein **Menü direkt auf chess.com**: In der linken Sidebar gibt es den Eintrag **Enhancer**, der ein Panel am rechten Rand öffnet (Bereiche **Übersicht**, **Namen**, **ZEN** und **Limit**). In der **Übersicht** lassen sich ZEN, Tier/Rang und Spiellimit direkt ein- und ausschalten. Es werden keine Daten an chess.com zurückgeschrieben.
+Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Im Bereich **User** können Anzeigenamen, Titel, Elo, Länderflagge und Flair für beide Spieler geändert werden; außerdem lassen sich der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen. Alle Anpassungen gelten nur in der eigenen Browseransicht. Bedient wird alles über ein **Menü direkt auf chess.com**: In der linken Sidebar gibt es den Eintrag **Enhancer**, der ein Panel am rechten Rand öffnet (Bereiche **Übersicht**, **User**, **ZEN** und **Limit**). In der **Übersicht** lassen sich ZEN, Tier/Rang und Spiellimit direkt ein- und ausschalten. Es werden keine Daten an chess.com zurückgeschrieben.
 
 ## Lokal installieren
 
@@ -8,8 +8,9 @@ Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.co
 2. Aktiviere **Entwicklermodus**.
 3. Klicke auf **Entpackte Erweiterung laden** und wähle diesen Projektordner.
 4. Öffne chess.com und klicke in der Sidebar auf **Enhancer** (alternativ auf das ChessEnhancer-Symbol der Browser-Toolbar). Ist die Sidebar nicht sichtbar, z. B. bei schmalem Fenster, erscheint stattdessen ein Button am rechten Fensterrand. Mit `Esc` oder dem Schließen-Button wird das Menü wieder geschlossen. Klickst du das Toolbar-Symbol auf einer anderen Seite, öffnet sich chess.com.
-5. Beim Öffnen des Menüs werden die Spielernamen der aktuellen Partie automatisch als Benutzernamen eingelesen. Weicht ein Name von den gespeicherten Werten ab, wird der alte Anzeigename verworfen. Mit **Spieler dieser Partie erkennen** kannst du die Erkennung erneut auslösen.
-6. Trage im Bereich **Namen** pro Spieler den gewünschten **Anzeigenamen** ein (der Benutzername muss dem Namen auf der Seite entsprechen) und klicke auf **Änderungen speichern**. Die Änderungen werden direkt auf der geöffneten chess.com-Seite angewendet.
+5. Beim Öffnen des Menüs werden die User der aktuellen Partie automatisch erkannt. Weicht ein User von den gespeicherten Werten ab, werden seine bisherigen Anzeige-Anpassungen verworfen. Mit **User dieser Partie erkennen** kannst du die Erkennung erneut auslösen.
+6. Ändere im Bereich **User** pro Spieler den gewünschten **Anzeigenamen**, Titel, Elo und/oder Länderflagge und klicke auf **Änderungen speichern**. Ein leerer Anzeigename oder eine leere Elo lässt den Seitenwert unverändert. Über **Flair-Editor** kannst du einzelne Flairs auswählen; die Auswahl wird lokal für den jeweiligen User gespeichert und auf Partien sowie dessen Profil angezeigt.
+7. Der Flair-Katalog wird aus den Bildern eingelesen, die Chess.com im Flair-Picker unter **Einstellungen > Profil** bereitstellt. Öffne diese Seite einmal mit der Erweiterung aktiv, damit der Katalog verfügbar wird. Es wird kein Flair-Katalog von einem Server geladen.
 
 Nach einer Änderung an den Erweiterungsdateien muss die Erweiterung auf `chrome://extensions` neu geladen werden. Bereits geöffnete chess.com-Tabs müssen danach ebenfalls neu geladen werden.
 
@@ -17,7 +18,7 @@ Nach einer Änderung an den Erweiterungsdateien muss die Erweiterung auf `chrome
 
 Im Bereich **ZEN** lässt sich die Partie anonymisieren und beruhigen. „Ich“ ist der Spieler unten am Brett, „Gegner“ der oben. Jede Option gilt wahlweise für niemanden (**Aus**), nur den **Gegner**, nur **Ich** oder **Beide**. Änderungen werden sofort gespeichert und angewendet.
 
-- **Namen ersetzen**: z. B. den Gegner durch `Player1` und dich durch `Player2` (frei änderbar). Der ZEN-Name hat Vorrang vor dem Anzeigenamen aus dem Tab **Namen**.
+- **Namen ersetzen**: z. B. den Gegner durch `Player1` und dich durch `Player2` (frei änderbar). Der ZEN-Name hat Vorrang vor dem Anzeigenamen aus dem Tab **User**.
 - **Elo als `?`**: ersetzt die Zahl der Wertung, z. B. `(1500)` → `(?)`.
 - **Verbergen**: Profilbild, Länderflagge, Titel (GM, IM …), Flair/Abzeichen und geschlagene Figuren.
 - **Uhren ausblenden**: blendet die Uhren aus (die Zeit läuft weiter).
@@ -43,7 +44,7 @@ Im Bereich **Limit** siehst du, wie viele Partien heute bereits gestartet wurden
 
 ## Erkennung der Spieleranzeige
 
-Auf chess.com-Partieseiten (auch gegen Bots) ordnet die Erweiterung Spieler über `data-test-element="user-tagline-username"` (mit `.cc-user-username-component` als Fallback) in den `.player-row-component`-Zeilen zu. Der Name wird in der Spielerzeile ersetzt und erneut gesetzt, falls chess.com die Zeile neu rendert. Titel, Rating und Flair sind vorübergehend nicht im Menü verfügbar. Andere Bereiche von chess.com, darunter Profilseiten und die Spielersuche, werden derzeit nicht bearbeitet.
+Auf chess.com-Partieseiten (auch gegen Bots) ordnet die Erweiterung Spieler über `data-test-element="user-tagline-username"` (mit `.cc-user-username-component` als Fallback) in den `.player-row-component`-Zeilen zu. Der User wird automatisch erkannt und ist im Menü nicht bearbeitbar. Anzeigename, Titel, Elo, Flagge und Flair werden lokal auf Partien und erkannten Profilen angezeigt. Der Flair-Katalog wird nur aus dem im Konto geöffneten Flair-Picker aufgebaut; nicht dort bereitgestellte Flairs werden nicht ergänzt. Andere Bereiche von chess.com, darunter die Spielersuche, werden derzeit nicht bearbeitet.
 
 ## Berechtigungen und Grenzen
 
