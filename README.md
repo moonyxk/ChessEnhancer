@@ -1,6 +1,6 @@
 # ChessEnhancer
 
-Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern, der **ZEN-Modus** nutzen und die Elo durch **Tier**-Stufen ersetzen, und zwar nur in der eigenen Browseransicht. Das Popup ist in Tabs aufgeteilt (derzeit: **Namen**, **ZEN** und **Tier**), damit später weitere Bereiche ergänzt werden können. Es werden keine Daten an chess.com zurückgeschrieben.
+Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern, der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen, und zwar nur in der eigenen Browseransicht. Das Popup ist in Tabs aufgeteilt (**Namen**, **ZEN**, **Tier** und **Limit**). Es werden keine Daten an chess.com zurückgeschrieben.
 
 ## Lokal installieren
 
@@ -36,6 +36,10 @@ Im Tab **Tier** gibt es einen einzigen Schalter **Tier-Anzeige aktiv** (standard
 Die Stufen reichen von 🔔 Bronze über 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion und 🔮 Legendary (je I–IV) bis zu Legendary 🏆 Champion, Mythical 🏆 Champion und ✨ Supreme Champion ✨. Die Grenzen sind gegenüber dem Original (ChessTier, ca. 2021) aktualisiert und beruhen auf der Wertungsverteilung aktiver Chess.com-Spieler im Juli 2026 (Perzentile von [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze = unteres Viertel, Silver bis 50 %, Gold bis 75 %, Platinum bis 90 %, Diamond bis 97 %, Champion bis 99 %, Legendary bis 99,9 %. Es gibt eigene Tabellen für Bullet, Blitz und Rapid; für Daily gibt es keine Daten, dort gilt die Rapid-Tabelle. Der Zeitmodus kommt von der Seite bzw. aus der Zeile im Spielarchiv (z. B. „1 min“, „10 min“, „3 days“).
 
 Zusätzlich werden Wertungsänderungen (neue Wertung nach der Partie, Plus/Minus im Profil und Archiv), die Wertungszeilen im Chat und die Verlaufsdiagramme auf Statistik-Seiten ausgeblendet. Der **ZEN**-Modus („Elo als `?`“) und eine eigene Wertung haben Vorrang vor der Tier-Anzeige. Die Idee stammt von der Erweiterung ChessTier.
+
+## Tägliches Spiellimit
+
+Im Tab **Limit** siehst du, wie viele Partien heute bereits gestartet wurden, und kannst ein Limit von **0 bis 15** festlegen (Standard: **3**). ChessEnhancer zählt Klicks auf erkannte Startmöglichkeiten für neue Partien, Rematches und Schnellpartien. Nach Erreichen des Limits werden erkannte Startbuttons deaktiviert und Schnellspiel-Links ausgeblendet; das Limit wird anhand des lokalen Browserdatums täglich zurückgesetzt. Zähler und Limit bleiben ausschließlich in `chrome.storage.local` auf diesem Browser. Gezählt wird der Klick auf eine Startmöglichkeit, nicht die Bestätigung, dass chess.com die Partie tatsächlich geladen hat.
 
 ## Erkennung der Spieleranzeige
 

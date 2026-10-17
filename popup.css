@@ -43,6 +43,24 @@
   line-height: 1.4;
 }
 
+#daily-limit-status {
+  margin: 0;
+  color: #596760;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#daily-limit-status.error {
+  color: #b42318;
+}
+
+#daily-games-count {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
 * {
   box-sizing: border-box;
 }

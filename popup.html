@@ -19,6 +19,7 @@
         <button class="tab" id="tab-names" type="button" role="tab" aria-selected="true" aria-controls="panel-names" data-tab="names">Namen</button>
         <button class="tab" id="tab-zen" type="button" role="tab" aria-selected="false" aria-controls="panel-zen" data-tab="zen">ZEN</button>
         <button class="tab" id="tab-tier" type="button" role="tab" aria-selected="false" aria-controls="panel-tier" data-tab="tier">Tier</button>
+        <button class="tab" id="tab-limit" type="button" role="tab" aria-selected="false" aria-controls="panel-limit" data-tab="limit">Limit</button>
       </nav>
 
       <section class="tab-panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names">
@@ -179,6 +180,27 @@
             <span>Tier-Anzeige aktiv</span>
           </label>
           <p id="tier-status" role="status" aria-live="polite">Änderungen gelten nur in deiner Ansicht.</p>
+        </form>
+      </section>
+
+      <section class="tab-panel" id="panel-limit" role="tabpanel" aria-labelledby="tab-limit" data-panel="limit" hidden>
+        <p class="intro">Lege fest, wie viele neue Partien du pro Tag starten kannst. ChessEnhancer zählt Klicks auf „Neue Partie“ und blockiert weitere Startmöglichkeiten nach Erreichen des Limits – nur in deiner Ansicht.</p>
+        <section class="player-card" aria-labelledby="daily-limit-heading">
+          <div class="card-heading">
+            <h2 id="daily-limit-heading">Partien heute</h2>
+          </div>
+          <p id="daily-games-count" aria-live="polite">0 von 3 Partien</p>
+          <p id="daily-limit-note" class="intro">Du kannst heute noch Partien starten.</p>
+        </section>
+        <form id="daily-limit-form">
+          <section class="player-card">
+            <label for="daily-limit">Tägliches Limit (0 bis 15)</label>
+            <input id="daily-limit" name="limit" type="number" min="0" max="15" step="1" required>
+          </section>
+          <div class="form-footer">
+            <p id="daily-limit-status" role="status" aria-live="polite">Das Limit wird nur in diesem Browser gespeichert.</p>
+            <button type="submit">Limit speichern</button>
+          </div>
         </form>
       </section>
       <footer>Deine Einstellungen werden nur in diesem Browser gespeichert.</footer>

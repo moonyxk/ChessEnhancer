@@ -8,6 +8,20 @@ const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
 const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
 const STORAGE_KEYS = ["playerOne", "playerTwo", "zen", "tier"];
+const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameDate", "dailyGamesToday"];
+const DAILY_GAME_LIMIT_DEFAULT = 3;
+const DAILY_GAME_LIMIT_MAX = 15;
+const DAILY_GAME_BUTTON_SELECTOR = [
+  ".new-game-margin-component .ui_v5-button-large.ui_v5-button-full",
+  ".new-game-index-content .ui_v5-button-large.ui_v5-button-full",
+  ".ui_v5-button-component.ui_v5-button-primary.custom-game-options-play-button",
+  ".daily-game-footer-game-over button",
+  ".live-game-buttons-game-over button",
+  ".custom-game-options-play-button",
+  ".game-over-buttons-button"
+].join(", ");
+const DAILY_GAME_LINK_SELECTOR = ".play-quick-links-play-x-min";
+const DAILY_GAME_START_SELECTOR = `${DAILY_GAME_BUTTON_SELECTOR}, ${DAILY_GAME_LINK_SELECTOR}`;
 const TIME_CONTROL_ICON_SELECTOR = "span.time-selector-icon, span.tabs-icon";
 const TIER_ROOT_CLASS = "ce-tier-on";
 // Stufen von „Bronze I“ bis „Legendary IV“, danach die drei Meistertitel
@@ -47,6 +61,152 @@ const DEFAULT_OWN_NAME = "Player2";
 
 let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {} };
 let applyTimer;
+let dailyGameState;
+let dailyGameWriteQueue = Promise.resolve();
+let dailyGamePendingStarts = 0;
+
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+async function loadDailyGameState() {
+  const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
+  const today = localDateKey();
+  const limit = Number.isInteger(saved.dailyGameLimit)
+    && saved.dailyGameLimit >= 0
+    && saved.dailyGameLimit <= DAILY_GAME_LIMIT_MAX
+    ? saved.dailyGameLimit
+    : DAILY_GAME_LIMIT_DEFAULT;
+  const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
+    ? Math.max(0, saved.dailyGamesToday)
+    : 0;
+  const gamesToday = dailyGamePendingStarts > 0 && dailyGameState?.date === today
+    ? Math.max(storedGamesToday, dailyGameState.gamesToday)
+    : storedGamesToday;
+
+  dailyGameState = { date: today, limit, gamesToday };
+  if (saved.dailyGameLimit !== limit || saved.dailyGameDate !== today || saved.dailyGamesToday !== storedGamesToday) {
+    await chrome.storage.local.set({
+      dailyGameLimit: limit,
+      dailyGameDate: today,
+      dailyGamesToday: storedGamesToday
+    });
+  }
+  return dailyGameState;
+}
+
+async function recordDailyGameStart() {
+  const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
+  const today = localDateKey();
+  const limit = Number.isInteger(saved.dailyGameLimit)
+    && saved.dailyGameLimit >= 0
+    && saved.dailyGameLimit <= DAILY_GAME_LIMIT_MAX
+    ? saved.dailyGameLimit
+    : DAILY_GAME_LIMIT_DEFAULT;
+  const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
+    ? Math.max(0, saved.dailyGamesToday)
+    : 0;
+
+  if (storedGamesToday >= limit) {
+    dailyGameState = { date: today, limit, gamesToday: Math.max(storedGamesToday, dailyGameState?.gamesToday || 0) };
+    applyDailyGameLimit();
+    return;
+  }
+
+  const gamesToday = storedGamesToday + 1;
+  dailyGameState = {
+    date: today,
+    limit,
+    gamesToday: Math.max(gamesToday, dailyGameState?.date === today ? dailyGameState.gamesToday : 0)
+  };
+  await chrome.storage.local.set({
+    dailyGameLimit: limit,
+    dailyGameDate: today,
+    dailyGamesToday: gamesToday
+  });
+  applyDailyGameLimit();
+}
+
+function applyDailyGameLimit() {
+  if (!dailyGameState) return;
+  const reached = dailyGameState.gamesToday >= dailyGameState.limit;
+  const buttons = new Set(document.querySelectorAll(DAILY_GAME_BUTTON_SELECTOR));
+  for (const button of buttons) {
+    if (reached) {
+      if (button.dataset.ceDailyLimitOriginalDisabled === undefined) {
+        button.dataset.ceDailyLimitOriginalDisabled = String(button.disabled);
+      }
+      button.disabled = true;
+      if (button.dataset.ceDailyLimitOriginalTitle === undefined) {
+        button.dataset.ceDailyLimitOriginalTitle = button.title;
+      }
+      button.title = "Tägliches Spiellimit erreicht. Morgen kannst du wieder spielen.";
+    } else {
+      if (button.dataset.ceDailyLimitOriginalDisabled !== undefined) {
+        button.disabled = button.dataset.ceDailyLimitOriginalDisabled === "true";
+        delete button.dataset.ceDailyLimitOriginalDisabled;
+      }
+      if (button.dataset.ceDailyLimitOriginalTitle !== undefined) {
+        button.title = button.dataset.ceDailyLimitOriginalTitle;
+        delete button.dataset.ceDailyLimitOriginalTitle;
+      }
+    }
+  }
+
+  for (const link of document.querySelectorAll(DAILY_GAME_LINK_SELECTOR)) {
+    if (reached) {
+      if (link.dataset.ceDailyLimitOriginalAriaDisabled === undefined) {
+        link.dataset.ceDailyLimitOriginalAriaDisabled = link.getAttribute("aria-disabled") || "";
+      }
+      link.classList.add("ce-daily-limit-hidden");
+      link.setAttribute("aria-disabled", "true");
+    } else {
+      link.classList.remove("ce-daily-limit-hidden");
+      if (link.dataset.ceDailyLimitOriginalAriaDisabled !== undefined) {
+        if (link.dataset.ceDailyLimitOriginalAriaDisabled) {
+          link.setAttribute("aria-disabled", link.dataset.ceDailyLimitOriginalAriaDisabled);
+        } else {
+          link.removeAttribute("aria-disabled");
+        }
+        delete link.dataset.ceDailyLimitOriginalAriaDisabled;
+      }
+    }
+  }
+}
+
+function blockDailyGameStart(event) {
+  if (!(event.target instanceof Element)) return;
+  const startElement = event.target.closest(DAILY_GAME_START_SELECTOR);
+  if (!startElement) return;
+
+  if (dailyGameState && dailyGameState.gamesToday >= dailyGameState.limit) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    applyDailyGameLimit();
+    return;
+  }
+
+  if (dailyGameState) {
+    dailyGameState.gamesToday += 1;
+    applyDailyGameLimit();
+  }
+
+  dailyGamePendingStarts += 1;
+  dailyGameWriteQueue = dailyGameWriteQueue
+    .then(recordDailyGameStart)
+    .catch((error) => console.error("ChessEnhancer: Partie konnte nicht gezählt werden.", error))
+    .finally(() => {
+      dailyGamePendingStarts -= 1;
+      if (dailyGamePendingStarts === 0) {
+        loadDailyGameState()
+          .then(applyDailyGameLimit)
+          .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
+      }
+    });
+}
 
 function addStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -63,6 +223,7 @@ function addStyles() {
     .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i] { display: none !important; }
     .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
     .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
+    .ce-daily-limit-hidden { display: none !important; }
     .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
     .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component,
     .${TIER_ROOT_CLASS} .overview-stats-item-change, .${TIER_ROOT_CLASS} .game-history-user-tagline-rating-diff,
@@ -383,6 +544,7 @@ function applySettings() {
   const rows = playerRows();
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
   applyTierPages(tierEnabled);
+  applyDailyGameLimit();
 }
 
 function scheduleApply() {
@@ -454,11 +616,18 @@ function loadSettings() {
 }
 
 loadSettings()
+  .then(loadDailyGameState)
   .then(applySettings)
   .catch((error) => console.error("ChessEnhancer: Einstellungen konnten nicht geladen werden.", error));
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
+
+  if (DAILY_LIMIT_KEYS.some((key) => changes[key])) {
+    loadDailyGameState()
+      .then(applyDailyGameLimit)
+      .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
+  }
 
   for (const key of STORAGE_KEYS) {
     if (!changes[key]) continue;
@@ -505,17 +674,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
 const observer = new MutationObserver((records) => {
   const isRelevant = (element) => element instanceof Element
-    && (element.closest(PLAYER_ROW_SELECTOR) || element.closest(TIER_WATCH_SELECTOR));
+    && (element.closest(PLAYER_ROW_SELECTOR) || element.closest(TIER_WATCH_SELECTOR)
+      || element.closest(DAILY_GAME_START_SELECTOR));
   const hasRelevantChanges = records.some((record) => {
     if (isRelevant(record.target instanceof Element ? record.target : record.target.parentElement)) return true;
     return [...record.addedNodes, ...record.removedNodes].some((node) => (
       node instanceof Element
       && (node.matches(PLAYER_ROW_SELECTOR) || node.querySelector(PLAYER_ROW_SELECTOR)
-        || node.matches(TIER_WATCH_SELECTOR) || node.querySelector(TIER_WATCH_SELECTOR))
+        || node.matches(TIER_WATCH_SELECTOR) || node.querySelector(TIER_WATCH_SELECTOR)
+        || node.matches(DAILY_GAME_START_SELECTOR) || node.querySelector(DAILY_GAME_START_SELECTOR))
     ));
   });
 
   if (hasRelevantChanges) scheduleApply();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+document.addEventListener("click", blockDailyGameStart, true);
 })();
