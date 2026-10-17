@@ -692,4 +692,6 @@ const observer = new MutationObserver((records) => {
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 document.addEventListener("click", blockDailyGameStart, true);
+// Schmale Schnittstelle für menu.js (gleiche isolierte Welt)
+window.__chessEnhancerApi = { getPageData };
 })();
