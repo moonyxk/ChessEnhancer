@@ -26,7 +26,16 @@ Im Tab **ZEN** lässt sich die Partie anonymisieren und beruhigen. „Ich“ ist
 
 ## Tier-Anzeige
 
-Im Tab **Tier** gibt es einen einzigen Schalter **Tier-Anzeige aktiv** (standardmäßig aus). Ist er an, wird die Elo-Zahl in den Spielerzeilen durch eine Stufe ersetzt, z. B. `(1500)` → `(💎 Diamond II)`. Die Stufen reichen von 🔔 Bronze über 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion und 🔮 Legendary (je I–IV) bis zu Legendary 🏆 Champion, Mythical 🏆 Champion und ✨ Supreme Champion ✨. Die Grenzen hängen vom Zeitmodus ab (Bullet/Blitz, Rapid, Daily). Zusätzlich werden die neue Wertung samt Änderung nach der Partie und die Wertungszeilen im Chat ausgeblendet. Die Idee stammt von der Erweiterung ChessTier. Der **ZEN**-Modus („Elo als `?`“) und eine eigene Wertung haben Vorrang vor der Tier-Anzeige.
+Im Tab **Tier** gibt es einen einzigen Schalter **Tier-Anzeige aktiv** (standardmäßig aus). Ist er an, wird die Elo-Zahl durch eine Stufe ersetzt, z. B. `(1500)` → `(👑 Champion II)`. Das gilt für:
+
+- die Spielerzeilen in Partien (auch gegen Bots),
+- Profile (`/member/…`): Wertungen der Modi und die Wertungen im Spielarchiv des Profils,
+- Statistik-Seiten (`/stats/…`): aktuelle Wertung, „Highest Rating“ und „Best Win“,
+- das Spielarchiv (`/games/archive/…`).
+
+Die Stufen reichen von 🔔 Bronze über 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion und 🔮 Legendary (je I–IV) bis zu Legendary 🏆 Champion, Mythical 🏆 Champion und ✨ Supreme Champion ✨. Die Grenzen sind gegenüber dem Original (ChessTier, ca. 2021) aktualisiert und beruhen auf der Wertungsverteilung aktiver Chess.com-Spieler im Juli 2026 (Perzentile von [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze = unteres Viertel, Silver bis 50 %, Gold bis 75 %, Platinum bis 90 %, Diamond bis 97 %, Champion bis 99 %, Legendary bis 99,9 %. Es gibt eigene Tabellen für Bullet, Blitz und Rapid; für Daily gibt es keine Daten, dort gilt die Rapid-Tabelle. Der Zeitmodus kommt von der Seite bzw. aus der Zeile im Spielarchiv (z. B. „1 min“, „10 min“, „3 days“).
+
+Zusätzlich werden Wertungsänderungen (neue Wertung nach der Partie, Plus/Minus im Profil und Archiv), die Wertungszeilen im Chat und die Verlaufsdiagramme auf Statistik-Seiten ausgeblendet. Der **ZEN**-Modus („Elo als `?`“) und eine eigene Wertung haben Vorrang vor der Tier-Anzeige. Die Idee stammt von der Erweiterung ChessTier.
 
 ## Erkennung der Spieleranzeige
 

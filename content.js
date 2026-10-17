@@ -15,12 +15,24 @@ const TIER_LABELS = ["🔔 Bronze", "🥄 Silver", "⚜ Gold", "⚔️ Platinum"
   .flatMap((name) => ["I", "II", "III", "IV"].map((level) => `${name} ${level}`))
   .concat(["Legendary 🏆 Champion", "Mythical 🏆 Champion"]);
 const TIER_TOP_LABEL = "✨ Supreme Champion ✨";
-// Obergrenzen (exklusiv) je Stufe in der Reihenfolge von TIER_LABELS
+// Obergrenzen (exklusiv) je Stufe in der Reihenfolge von TIER_LABELS.
+// Stand Juli 2026: Perzentile aktiver Chess.com-Spieler (Quelle: chessratinghq.com, CC BY 4.0).
+// Bronze = unteres Viertel, Silver bis 50 %, Gold bis 75 %, Platinum bis 90 %, Diamond bis 97 %, Champion bis 99 %,
+// Legendary bis 99,9 %. Für Daily gibt es keine Daten, dort gilt die Rapid-Tabelle.
 const TIER_LIMITS = {
-  blitz: [200, 300, 400, 500, 550, 600, 650, 700, 775, 850, 925, 1000, 1075, 1150, 1225, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2100, 2225, 2350, 2475, 2600, 2850, 3000],
-  rapid: [200, 300, 400, 500, 550, 600, 650, 700, 775, 850, 925, 1000, 1050, 1100, 1150, 1200, 1275, 1350, 1425, 1500, 1600, 1700, 1800, 1900, 2025, 2150, 2275, 2400, 2600, 2800],
-  daily: [200, 400, 600, 800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200, 1250, 1300, 1350, 1400, 1450, 1500, 1550, 1600, 1700, 1800, 1900, 2000, 2125, 2250, 2375, 2500, 2700, 2900]
+  bullet: [180, 245, 310, 370, 425, 485, 545, 615, 695, 785, 900, 1015, 1090, 1195, 1310, 1445, 1510, 1595, 1710, 1860, 1920, 1985, 2075, 2175, 2275, 2435, 2550, 2730, 2800, 2950],
+  blitz: [200, 280, 350, 415, 480, 545, 620, 695, 770, 860, 955, 1070, 1145, 1230, 1340, 1475, 1540, 1630, 1725, 1850, 1900, 1975, 2055, 2185, 2300, 2400, 2575, 2735, 2800, 2950],
+  rapid: [220, 305, 380, 440, 510, 570, 640, 715, 785, 865, 950, 1055, 1120, 1200, 1300, 1430, 1495, 1570, 1665, 1810, 1860, 1915, 1995, 2065, 2115, 2190, 2285, 2365, 2500, 2700]
 };
+// Profilseiten: Wertungen, die ersetzt werden (Zeitmodus steht im Namen bzw. in der Partie-Zeile)
+const OVERVIEW_ITEM_SELECTOR = ".overview-stats-item-info";
+const OVERVIEW_RATING_SELECTOR = ".overview-stats-item-rating";
+const HISTORY_ROW_SELECTOR = ".game-history-games-row";
+const HISTORY_RATING_SELECTOR = '[data-test-element="user-tagline-rating"]';
+const STATS_HEADER_RATING_SELECTOR = ".type-header-rating";
+const STATS_DETAIL_ITEM_SELECTOR = ".stats-details-item-component";
+const STATS_DETAIL_LABEL_SELECTOR = ".stats-details-item-label";
+const TIER_WATCH_SELECTOR = [OVERVIEW_ITEM_SELECTOR, HISTORY_ROW_SELECTOR, STATS_HEADER_RATING_SELECTOR, STATS_DETAIL_ITEM_SELECTOR].join(", ");
 // Schlüssel der ZEN-Einstellung -> CSS-Klasse an der Spielerzeile
 const ZEN_ROW_CLASSES = {
   avatar: "ce-zen-no-avatar",
@@ -52,7 +64,9 @@ function addStyles() {
     .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
     .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
     .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
-    .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component { display: none !important; }
+    .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component,
+    .${TIER_ROOT_CLASS} .overview-stats-item-change, .${TIER_ROOT_CLASS} .game-history-user-tagline-rating-diff,
+    .${TIER_ROOT_CLASS} .type-header-block .delta-component, .${TIER_ROOT_CLASS} .stats-layout-inner .highcharts-container { display: none !important; }
   `;
   (document.head || document.documentElement).append(style);
 }
@@ -170,23 +184,48 @@ function updateRating(row, usernameElement, settingsForPlayer) {
   rating.dataset.ceDisplayedRating = desiredRating;
 }
 
+// Zeitmodus der Seite bzw. des Partiefensters: "bullet", "blitz", "rapid" oder "daily"
 function getTimeControl() {
+  const statsMatch = location.pathname.match(/\/stats\/(?:live\/)?(bullet|blitz|rapid|daily)\b/i);
+  if (statsMatch) return statsMatch[1].toLowerCase();
   if (/\/daily\b/i.test(location.pathname)) return "daily";
   const icon = document.querySelector(TIME_CONTROL_ICON_SELECTOR);
   if (!icon) return "blitz";
-  if (icon.classList.contains("bullet") || icon.classList.contains("blitz")) return "blitz";
-  return icon.classList.contains("rapid") ? "rapid" : "daily";
+  for (const name of ["bullet", "blitz", "rapid"]) {
+    if (icon.classList.contains(name)) return name;
+  }
+  return "daily";
 }
 
-function calculateTier(ratingNumber) {
-  const limits = TIER_LIMITS[getTimeControl()];
+// Zeitmodus aus Texten wie „1 min“, „3 | 2“, „10 min“, „7 days“ oder „Blitz“
+function timeControlFromLabel(label) {
+  const text = (label || "").trim().toLowerCase();
+  if (!text) return "";
+  if (/day/.test(text) || text === "daily") return "daily";
+  if (/^(bullet|blitz|rapid)$/.test(text)) return text;
+  const minutes = parseFloat(text);
+  if (Number.isNaN(minutes)) return "";
+  const unit = /sec/.test(text) ? 1 / 60 : 1;
+  const total = minutes * unit;
+  if (total < 3) return "bullet";
+  return total < 10 ? "blitz" : "rapid";
+}
+
+function calculateTier(ratingNumber, timeControl = getTimeControl()) {
+  const limits = TIER_LIMITS[timeControl] || TIER_LIMITS.rapid;
   const index = limits.findIndex((limit) => ratingNumber < limit);
   return index === -1 ? TIER_TOP_LABEL : TIER_LABELS[index];
 }
 
+// Vue-Seiten (z. B. animierte Zahlen) behalten ihren Textknoten; ihn zu ersetzen würde spätere Updates verlieren.
+function setElementText(element, text) {
+  const only = element.childNodes.length === 1 && element.firstChild.nodeType === Node.TEXT_NODE;
+  if (only) element.firstChild.nodeValue = text;
+  else element.textContent = text;
+}
+
 // mask: "zen" ersetzt die Elo durch „?“, "tier" durch die Stufe, "" stellt das Original wieder her.
-function updateRatingMask(row, mask) {
-  const rating = row.querySelector(RATING_SELECTOR);
+function setRatingMask(rating, mask, timeControl) {
   if (!rating || rating.dataset.chessEnhancer === "rating") return;
   if (!mask && !rating.dataset.ceRatingMask) return;
 
@@ -196,13 +235,43 @@ function updateRatingMask(row, mask) {
     desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
   } else if (mask === "tier") {
     const ratingNumber = parseInt(originalRating.replace(/\D/g, ""), 10);
-    if (!Number.isNaN(ratingNumber)) desiredRating = originalRating.replace(/\d[\d,.]*/, calculateTier(ratingNumber));
+    if (ratingNumber > 0) {
+      desiredRating = originalRating.replace(/\d[\d,.]*/, calculateTier(ratingNumber, timeControl));
+    }
   }
 
-  if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+  if (rating.textContent !== desiredRating) setElementText(rating, desiredRating);
   rating.dataset.ceDisplayedRating = desiredRating;
   if (mask) rating.dataset.ceRatingMask = mask;
   else delete rating.dataset.ceRatingMask;
+}
+
+function updateRatingMask(row, mask) {
+  setRatingMask(row.querySelector(RATING_SELECTOR), mask, getTimeControl());
+}
+
+// Profil, Statistik und Spielarchiv: nur außerhalb der Spielerzeilen einer Partie
+function applyTierPages(enabled) {
+  const mask = enabled ? "tier" : "";
+
+  for (const item of document.querySelectorAll(OVERVIEW_ITEM_SELECTOR)) {
+    const timeControl = timeControlFromLabel(item.querySelector(".overview-stats-item-name")?.textContent);
+    if (timeControl) setRatingMask(item.querySelector(OVERVIEW_RATING_SELECTOR), mask, timeControl);
+  }
+
+  for (const row of document.querySelectorAll(HISTORY_ROW_SELECTOR)) {
+    const timeControl = timeControlFromLabel(row.querySelector(".game-icon-label")?.textContent) || getTimeControl();
+    row.querySelectorAll(HISTORY_RATING_SELECTOR).forEach((rating) => setRatingMask(rating, mask, timeControl));
+  }
+
+  const statsTimeControl = getTimeControl();
+  document.querySelectorAll(STATS_HEADER_RATING_SELECTOR).forEach((rating) => setRatingMask(rating, mask, statsTimeControl));
+  for (const item of document.querySelectorAll(STATS_DETAIL_ITEM_SELECTOR)) {
+    const [label, value] = item.querySelectorAll(STATS_DETAIL_LABEL_SELECTOR);
+    if (value && /^(highest rating|lowest rating|best win)$/i.test(label.textContent.trim())) {
+      setRatingMask(value, mask, statsTimeControl);
+    }
+  }
 }
 
 function zenAppliesTo(scope, isOwn) {
@@ -313,6 +382,7 @@ function applySettings() {
 
   const rows = playerRows();
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
+  applyTierPages(tierEnabled);
 }
 
 function scheduleApply() {
@@ -434,15 +504,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 const observer = new MutationObserver((records) => {
-  const hasPlayerRowChanges = records.some((record) => {
-    if (record.target instanceof Element && record.target.closest(PLAYER_ROW_SELECTOR)) return true;
+  const isRelevant = (element) => element instanceof Element
+    && (element.closest(PLAYER_ROW_SELECTOR) || element.closest(TIER_WATCH_SELECTOR));
+  const hasRelevantChanges = records.some((record) => {
+    if (isRelevant(record.target instanceof Element ? record.target : record.target.parentElement)) return true;
     return [...record.addedNodes, ...record.removedNodes].some((node) => (
       node instanceof Element
-      && (node.matches(PLAYER_ROW_SELECTOR) || node.querySelector(PLAYER_ROW_SELECTOR))
+      && (node.matches(PLAYER_ROW_SELECTOR) || node.querySelector(PLAYER_ROW_SELECTOR)
+        || node.matches(TIER_WATCH_SELECTOR) || node.querySelector(TIER_WATCH_SELECTOR))
     ));
   });
 
-  if (hasPlayerRowChanges) scheduleApply();
+  if (hasRelevantChanges) scheduleApply();
 });
-observer.observe(document.documentElement, { childList: true, subtree: true });
+observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 })();
