@@ -18,6 +18,7 @@
       <nav class="tabs" role="tablist" aria-label="Bereiche">
         <button class="tab" id="tab-names" type="button" role="tab" aria-selected="true" aria-controls="panel-names" data-tab="names">Namen</button>
         <button class="tab" id="tab-zen" type="button" role="tab" aria-selected="false" aria-controls="panel-zen" data-tab="zen">ZEN</button>
+        <button class="tab" id="tab-tier" type="button" role="tab" aria-selected="false" aria-controls="panel-tier" data-tab="tier">Tier</button>
       </nav>
 
       <section class="tab-panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names">
@@ -166,6 +167,18 @@
             <button class="detect-button" id="zen-preset" type="button">Alles beim Gegner verbergen</button>
             <p id="zen-status" role="status" aria-live="polite">Änderungen gelten nur in deiner Ansicht.</p>
           </div>
+        </form>
+      </section>
+
+      <section class="tab-panel" id="panel-tier" role="tabpanel" aria-labelledby="tab-tier" data-panel="tier" hidden>
+        <p class="intro">Ersetzt die Elo-Zahl in den Spielerzeilen durch eine Stufe (z. B. „🔔 Bronze I“ bis „✨ Supreme Champion ✨“) und blendet die neue Wertung nach der Partie aus – nur in deiner Ansicht. Die Stufe richtet sich nach dem Zeitmodus (Blitz/Bullet, Rapid, Daily). Änderungen werden sofort gespeichert.</p>
+
+        <form id="tier-form">
+          <label class="switch-row">
+            <input type="checkbox" name="enabled">
+            <span>Tier-Anzeige aktiv</span>
+          </label>
+          <p id="tier-status" role="status" aria-live="polite">Änderungen gelten nur in deiner Ansicht.</p>
         </form>
       </section>
       <footer>Deine Einstellungen werden nur in diesem Browser gespeichert.</footer>

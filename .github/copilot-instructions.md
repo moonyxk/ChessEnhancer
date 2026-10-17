@@ -13,7 +13,7 @@ Es gibt weder Build noch Tests noch Linter. Nützlich sind:
 
 Drei Teile, die über `chrome.storage.local` und Nachrichten zusammenspielen:
 
-- `popup.html` / `popup.css` / `popup.js`: Popup mit Tabs (**Namen**, **ZEN**). **Namen** schreibt `{ playerOne, playerTwo }` (je `{ username, name }`), **ZEN** speichert automatisch `zen` (`enabled`, Bereiche `off|opponent|own|both` für `name`, `rating`, `avatar`, `flag`, `title`, `flair`, `captured`, dazu `nameOpponent`, `nameOwn`, `clock`) nach `chrome.storage.local`.
+- `popup.html` / `popup.css` / `popup.js`: Popup mit Tabs (**Namen**, **ZEN**, **Tier**). **Namen** schreibt `{ playerOne, playerTwo }` (je `{ username, name }`), **ZEN** speichert automatisch `zen` (`enabled`, Bereiche `off|opponent|own|both` für `name`, `rating`, `avatar`, `flag`, `title`, `flair`, `captured`, dazu `nameOpponent`, `nameOwn`, `clock`), **Tier** speichert automatisch `tier` (`{ enabled }`) nach `chrome.storage.local`. Tier ersetzt die Elo in den Spielerzeilen durch eine Stufe (`TIER_LIMITS` in `content.js`); Vorrang haben ZEN-Elo-`?` und eine eigene Wertung (`updateRatingMask`).
 - `content.js`: Wird auf `chess.com` per Manifest injiziert (`document_idle`). Liest die Einstellungen, ersetzt Texte in den Spielerzeilen und wendet sie über `MutationObserver` + `storage.onChanged` erneut an, wenn chess.com neu rendert oder sich die Einstellungen ändern.
 - Popup ↔ Content-Script: `GET_PAGE_DATA`, `GET_VISIBLE_PLAYERS`, `APPLY_SETTINGS` (`chrome.tabs.sendMessage`). Fehlt das Content-Script im Tab („Receiving end does not exist“), injiziert `popup.js` es per `chrome.scripting.executeScript` nach (`sendToChessPage`).
 
@@ -27,3 +27,4 @@ Drei Teile, die über `chrome.storage.local` und Nachrichten zusammenspielen:
 - Neue Popup-Tabs: Button mit `data-tab="x"` in `.tabs` und Panel mit `data-panel="x"` ergänzen; `selectTab` in `popup.js` schaltet um.
 - `content.js` enthält noch (derzeit im Popup nicht erreichbare) Logik für Titel, Rating und Flair. Beim Entfernen oder Reaktivieren dieser Funktionen README und Popup mit anpassen.
 - Berechtigungen minimal halten (`storage`, `scripting`, Host nur `chess.com`); Daten nie an einen Server senden.
+- **Versionierung:** Die `version` in `manifest.json` hat immer das Format `major.semi-major.small` (Chrome-konform: nur Zahlen und Punkte). Bei jeder Änderung an der Erweiterung wird sie passend zur Art der Änderung erhöht, in derselben Änderung wie die Funktion: neue Funktion/neuer Tab/größere Erweiterung → `semi-major` +1 (`small` auf 0); Fehlerbehebung/kleine Anpassung → `small` +1. Die `major`-Nummer nur nach ausdrücklicher Bestätigung des Nutzers ändern, nie selbstständig (auch nicht bei inkompatiblem Speicherformat – dann nachfragen).

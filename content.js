@@ -7,7 +7,20 @@ const ADDED_FLAIR_CLASS = "ce-added-flair";
 const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
 const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
-const STORAGE_KEYS = ["playerOne", "playerTwo", "zen"];
+const STORAGE_KEYS = ["playerOne", "playerTwo", "zen", "tier"];
+const TIME_CONTROL_ICON_SELECTOR = "span.time-selector-icon, span.tabs-icon";
+const TIER_ROOT_CLASS = "ce-tier-on";
+// Stufen von „Bronze I“ bis „Legendary IV“, danach die drei Meistertitel
+const TIER_LABELS = ["🔔 Bronze", "🥄 Silver", "⚜ Gold", "⚔️ Platinum", "💎 Diamond", "👑 Champion", "🔮 Legendary"]
+  .flatMap((name) => ["I", "II", "III", "IV"].map((level) => `${name} ${level}`))
+  .concat(["Legendary 🏆 Champion", "Mythical 🏆 Champion"]);
+const TIER_TOP_LABEL = "✨ Supreme Champion ✨";
+// Obergrenzen (exklusiv) je Stufe in der Reihenfolge von TIER_LABELS
+const TIER_LIMITS = {
+  blitz: [200, 300, 400, 500, 550, 600, 650, 700, 775, 850, 925, 1000, 1075, 1150, 1225, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2100, 2225, 2350, 2475, 2600, 2850, 3000],
+  rapid: [200, 300, 400, 500, 550, 600, 650, 700, 775, 850, 925, 1000, 1050, 1100, 1150, 1200, 1275, 1350, 1425, 1500, 1600, 1700, 1800, 1900, 2025, 2150, 2275, 2400, 2600, 2800],
+  daily: [200, 400, 600, 800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200, 1250, 1300, 1350, 1400, 1450, 1500, 1550, 1600, 1700, 1800, 1900, 2000, 2125, 2250, 2375, 2500, 2700, 2900]
+};
 // Schlüssel der ZEN-Einstellung -> CSS-Klasse an der Spielerzeile
 const ZEN_ROW_CLASSES = {
   avatar: "ce-zen-no-avatar",
@@ -20,7 +33,7 @@ const ZEN_CLOCK_CLASS = "ce-zen-no-clock";
 const DEFAULT_OPPONENT_NAME = "Player1";
 const DEFAULT_OWN_NAME = "Player2";
 
-let settings = { playerOne: {}, playerTwo: {}, zen: {} };
+let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {} };
 let applyTimer;
 
 function addStyles() {
@@ -38,6 +51,8 @@ function addStyles() {
     .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i] { display: none !important; }
     .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
     .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
+    .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
+    .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component { display: none !important; }
   `;
   (document.head || document.documentElement).append(style);
 }
@@ -154,22 +169,39 @@ function updateRating(row, usernameElement, settingsForPlayer) {
   rating.dataset.ceDisplayedRating = desiredRating;
 }
 
-function updateZenRating(row, hide) {
+function getTimeControl() {
+  if (/\/daily\b/i.test(location.pathname)) return "daily";
+  const icon = document.querySelector(TIME_CONTROL_ICON_SELECTOR);
+  if (!icon) return "blitz";
+  if (icon.classList.contains("bullet") || icon.classList.contains("blitz")) return "blitz";
+  return icon.classList.contains("rapid") ? "rapid" : "daily";
+}
+
+function calculateTier(ratingNumber) {
+  const limits = TIER_LIMITS[getTimeControl()];
+  const index = limits.findIndex((limit) => ratingNumber < limit);
+  return index === -1 ? TIER_TOP_LABEL : TIER_LABELS[index];
+}
+
+// mask: "zen" ersetzt die Elo durch „?“, "tier" durch die Stufe, "" stellt das Original wieder her.
+function updateRatingMask(row, mask) {
   const rating = row.querySelector(RATING_SELECTOR);
   if (!rating || rating.dataset.chessEnhancer === "rating") return;
+  if (!mask && !rating.dataset.ceRatingMask) return;
 
-  if (hide) {
-    const originalRating = getOriginalRating(rating);
-    const desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
-    if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
-    rating.dataset.ceDisplayedRating = desiredRating;
-    rating.dataset.ceZenRating = "1";
-  } else if (rating.dataset.ceZenRating) {
-    const originalRating = getOriginalRating(rating);
-    if (rating.textContent !== originalRating) rating.textContent = originalRating;
-    rating.dataset.ceDisplayedRating = originalRating;
-    delete rating.dataset.ceZenRating;
+  const originalRating = getOriginalRating(rating);
+  let desiredRating = originalRating;
+  if (mask === "zen") {
+    desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
+  } else if (mask === "tier") {
+    const ratingNumber = parseInt(originalRating.replace(/\D/g, ""), 10);
+    if (!Number.isNaN(ratingNumber)) desiredRating = originalRating.replace(/\d[\d,.]*/, calculateTier(ratingNumber));
   }
+
+  if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+  rating.dataset.ceDisplayedRating = desiredRating;
+  if (mask) rating.dataset.ceRatingMask = mask;
+  else delete rating.dataset.ceRatingMask;
 }
 
 function zenAppliesTo(scope, isOwn) {
@@ -232,7 +264,7 @@ function findCustomPlayer(originalName) {
   return [settings.playerOne, settings.playerTwo].find((player) => normalizeUsername(player?.username) === normalized) || null;
 }
 
-function applyRow(row, rows, zen) {
+function applyRow(row, rows, zen, tierEnabled) {
   const usernameElement = getRowUsernameElement(row);
   if (!usernameElement) return;
 
@@ -244,30 +276,38 @@ function applyRow(row, rows, zen) {
     zenName = (isOwn ? zen.nameOwn : zen.nameOpponent)?.trim() || (isOwn ? DEFAULT_OWN_NAME : DEFAULT_OPPONENT_NAME);
   }
   const hideRating = zenAppliesTo(zen.rating, isOwn);
+  const hasCustomRating = customPlayer && customPlayer.rating !== "" && customPlayer.rating != null;
+  let ratingMask = "";
+  if (hideRating) ratingMask = "zen";
+  else if (tierEnabled && !hasCustomRating) ratingMask = "tier";
 
+  updateRatingMask(row, ratingMask);
   if (customPlayer || zenName || usernameElement.dataset.ceDisplayedName !== undefined) {
     updateName(usernameElement, customPlayer || {}, zenName);
   }
   if (customPlayer) {
     updateTitle(usernameElement, customPlayer);
-    if (!hideRating) updateRating(row, usernameElement, customPlayer);
+    if (!ratingMask) updateRating(row, usernameElement, customPlayer);
     updateFlair(row, usernameElement, customPlayer);
   }
 
-  updateZenRating(row, hideRating);
   updateZenClasses(row, zen, isOwn);
 }
 
 function applySettings() {
   addStyles();
   const zen = settings.zen?.enabled ? settings.zen : {};
+  const tierEnabled = Boolean(settings.tier?.enabled);
   const hideClocks = Boolean(zen.clock);
   if (document.documentElement.classList.contains(ZEN_CLOCK_CLASS) !== hideClocks) {
     document.documentElement.classList.toggle(ZEN_CLOCK_CLASS, hideClocks);
   }
+  if (document.documentElement.classList.contains(TIER_ROOT_CLASS) !== tierEnabled) {
+    document.documentElement.classList.toggle(TIER_ROOT_CLASS, tierEnabled);
+  }
 
   const rows = playerRows();
-  rows.forEach((row) => applyRow(row, rows, zen));
+  rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
 }
 
 function scheduleApply() {
@@ -334,7 +374,7 @@ function clearOldPlayer(oldPlayer) {
 
 function loadSettings() {
   return chrome.storage.local.get(STORAGE_KEYS).then((savedSettings) => {
-    settings = { playerOne: {}, playerTwo: {}, zen: {}, ...savedSettings };
+    settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {}, ...savedSettings };
   });
 }
 
@@ -350,8 +390,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
     const previous = settings[key] || {};
     const next = changes[key].newValue || {};
-    if (key !== "zen" && normalizeUsername(previous.username) !== normalizeUsername(next.username)) {
-      clearOldPlayer(previous);
+    if (key === "playerOne" || key === "playerTwo") {
+      if (normalizeUsername(previous.username) !== normalizeUsername(next.username)) clearOldPlayer(previous);
     }
     settings[key] = next;
   }

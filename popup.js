@@ -199,9 +199,35 @@ document.querySelector("#zen-preset").addEventListener("click", () => {
   saveZen();
 });
 
+const tierForm = document.querySelector("#tier-form");
+const tierStatus = document.querySelector("#tier-status");
+
+async function saveTier() {
+  try {
+    await chrome.storage.local.set({ tier: { enabled: tierForm.elements.namedItem("enabled").checked } });
+    tierStatus.textContent = "Gespeichert und in deiner Ansicht angewendet.";
+    tierStatus.classList.remove("error");
+  } catch (error) {
+    tierStatus.textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
+    tierStatus.classList.add("error");
+  }
+}
+
+async function loadTier() {
+  const { tier } = await chrome.storage.local.get("tier");
+  tierForm.elements.namedItem("enabled").checked = Boolean(tier?.enabled);
+}
+
+tierForm.addEventListener("change", saveTier);
+
 loadSettings()
   .then(() => loadPageData())
   .catch(() => setStatus("Einstellungen konnten nicht geladen werden.", true));
+
+loadTier().catch(() => {
+  tierStatus.textContent = "Tier-Einstellungen konnten nicht geladen werden.";
+  tierStatus.classList.add("error");
+});
 
 loadZen().catch(() => {
   zenStatus.textContent = "ZEN-Einstellungen konnten nicht geladen werden.";

@@ -7,7 +7,8 @@
 }
 
 #status.error,
-#zen-status.error {
+#zen-status.error,
+#tier-status.error {
   color: #b42318;
 }
 
@@ -34,7 +35,8 @@
   display: block;
 }
 
-#zen-status {
+#zen-status,
+#tier-status {
   margin: 0;
   color: #596760;
   font-size: 11px;

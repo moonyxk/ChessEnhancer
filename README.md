@@ -1,6 +1,6 @@
 # ChessEnhancer
 
-Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern und der **ZEN-Modus** nutzen, und zwar nur in der eigenen Browseransicht. Das Popup ist in Tabs aufgeteilt (derzeit: **Namen** und **ZEN**), damit später weitere Bereiche ergänzt werden können. Es werden keine Daten an chess.com zurückgeschrieben.
+Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern, der **ZEN-Modus** nutzen und die Elo durch **Tier**-Stufen ersetzen, und zwar nur in der eigenen Browseransicht. Das Popup ist in Tabs aufgeteilt (derzeit: **Namen**, **ZEN** und **Tier**), damit später weitere Bereiche ergänzt werden können. Es werden keine Daten an chess.com zurückgeschrieben.
 
 ## Lokal installieren
 
@@ -23,6 +23,10 @@ Im Tab **ZEN** lässt sich die Partie anonymisieren und beruhigen. „Ich“ ist
 - **Uhren ausblenden**: blendet die Uhren aus (die Zeit läuft weiter).
 - **Alles beim Gegner verbergen**: setzt mit einem Klick alle Optionen für den Gegner.
 - Mit dem Schalter **ZEN-Modus aktiv** lässt sich alles gleichzeitig an- und ausschalten.
+
+## Tier-Anzeige
+
+Im Tab **Tier** gibt es einen einzigen Schalter **Tier-Anzeige aktiv** (standardmäßig aus). Ist er an, wird die Elo-Zahl in den Spielerzeilen durch eine Stufe ersetzt, z. B. `(1500)` → `(💎 Diamond II)`. Die Stufen reichen von 🔔 Bronze über 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion und 🔮 Legendary (je I–IV) bis zu Legendary 🏆 Champion, Mythical 🏆 Champion und ✨ Supreme Champion ✨. Die Grenzen hängen vom Zeitmodus ab (Bullet/Blitz, Rapid, Daily). Zusätzlich werden die neue Wertung samt Änderung nach der Partie und die Wertungszeilen im Chat ausgeblendet. Die Idee stammt von der Erweiterung ChessTier. Der **ZEN**-Modus („Elo als `?`“) und eine eigene Wertung haben Vorrang vor der Tier-Anzeige.
 
 ## Erkennung der Spieleranzeige
 
