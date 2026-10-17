@@ -1,6 +1,6 @@
 # ChessEnhancer
 
-Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern, der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen, und zwar nur in der eigenen Browseransicht. Das Popup ist in Tabs aufgeteilt (**Namen**, **ZEN**, **Tier** und **Limit**). Es werden keine Daten an chess.com zurückgeschrieben.
+Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Aktuell lassen sich die Spielernamen ändern, der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen, und zwar nur in der eigenen Browseransicht. Das Popup ist in Tabs aufgeteilt (**Quick**, **Namen**, **ZEN**, **Tier** und **Limit**). Unter **Quick** lassen sich ZEN, Tier/Rang und Spiellimit direkt ein- und ausschalten. Es werden keine Daten an chess.com zurückgeschrieben.
 
 ## Lokal installieren
 

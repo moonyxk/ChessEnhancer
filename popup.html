@@ -16,13 +16,42 @@
         </div>
       </header>
       <nav class="tabs" role="tablist" aria-label="Bereiche">
-        <button class="tab" id="tab-names" type="button" role="tab" aria-selected="true" aria-controls="panel-names" data-tab="names">Namen</button>
+        <button class="tab" id="tab-quick" type="button" role="tab" aria-selected="true" aria-controls="panel-quick" data-tab="quick">Quick</button>
+        <button class="tab" id="tab-names" type="button" role="tab" aria-selected="false" aria-controls="panel-names" data-tab="names">Namen</button>
         <button class="tab" id="tab-zen" type="button" role="tab" aria-selected="false" aria-controls="panel-zen" data-tab="zen">ZEN</button>
         <button class="tab" id="tab-tier" type="button" role="tab" aria-selected="false" aria-controls="panel-tier" data-tab="tier">Tier</button>
         <button class="tab" id="tab-limit" type="button" role="tab" aria-selected="false" aria-controls="panel-limit" data-tab="limit">Limit</button>
       </nav>
 
-      <section class="tab-panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names">
+      <section class="tab-panel" id="panel-quick" role="tabpanel" aria-labelledby="tab-quick" data-panel="quick">
+        <p class="intro">Die wichtigsten Funktionen direkt ein- oder ausschalten. Änderungen werden sofort gespeichert.</p>
+        <section class="player-card quick-settings" aria-label="Schnelleinstellungen">
+          <label class="quick-setting">
+            <span class="quick-setting-copy">
+              <span>ZEN-Modus</span>
+              <span class="quick-setting-description">Anonymisiert die Partie und blendet Ablenkungen aus.</span>
+            </span>
+            <input id="quick-zen" type="checkbox" aria-label="ZEN-Modus ein- oder ausschalten">
+          </label>
+          <label class="quick-setting">
+            <span class="quick-setting-copy">
+              <span>Tier / Rang-Anzeige</span>
+              <span class="quick-setting-description">Zeigt eine Stufe statt der Elo-Zahl.</span>
+            </span>
+            <input id="quick-tier" type="checkbox" aria-label="Tier- beziehungsweise Rang-Anzeige ein- oder ausschalten">
+          </label>
+          <label class="quick-setting">
+            <span class="quick-setting-copy">
+              <span>Tägliches Spiellimit</span>
+              <span class="quick-setting-description">Begrenzt gestartete Partien pro Tag.</span>
+            </span>
+            <input id="quick-limit" type="checkbox" aria-label="Tägliches Spiellimit ein- oder ausschalten">
+          </label>
+        </section>
+        <p id="quick-status" class="quick-status" role="status" aria-live="polite">Änderungen werden nur in diesem Browser gespeichert.</p>
+      </section>
+
+      <section class="tab-panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names" hidden>
       <p class="intro">Der Benutzername muss dem Namen auf der Seite entsprechen. Der Anzeigename ersetzt ihn nur in deiner Ansicht.</p>
       <button class="detect-button" id="detect-players" type="button">Spieler dieser Partie erkennen</button>
 

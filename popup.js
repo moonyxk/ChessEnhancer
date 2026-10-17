@@ -6,6 +6,10 @@ const dailyLimitForm = document.querySelector("#daily-limit-form");
 const dailyLimitStatus = document.querySelector("#daily-limit-status");
 const dailyGamesCount = document.querySelector("#daily-games-count");
 const dailyLimitNote = document.querySelector("#daily-limit-note");
+const quickStatus = document.querySelector("#quick-status");
+const quickZen = document.querySelector("#quick-zen");
+const quickTier = document.querySelector("#quick-tier");
+const quickLimit = document.querySelector("#quick-limit");
 let dailyGamesToday = 0;
 let savedDailyLimit = DAILY_LIMIT_DEFAULT;
 
@@ -57,6 +61,7 @@ async function loadDailyLimit() {
 
   dailyLimitForm.elements.namedItem("limit").value = String(limit);
   dailyLimitForm.elements.namedItem("enabled").checked = enabled;
+  quickLimit.checked = enabled;
   renderDailyLimit(gamesToday, limit, enabled);
 }
 
@@ -171,6 +176,7 @@ dailyLimitForm.addEventListener("submit", async (event) => {
       dailyGamesToday: gamesToday
     });
     renderDailyLimit(gamesToday, limit, enabled);
+    quickLimit.checked = enabled;
     setDailyLimitStatus(enabled
       ? "Limit gespeichert und auf chess.com angewendet."
       : "Limit gespeichert und ausgeschaltet.");
@@ -178,18 +184,6 @@ dailyLimitForm.addEventListener("submit", async (event) => {
     setDailyLimitStatus("Limit konnte nicht gespeichert werden. Bitte erneut versuchen.", true);
   } finally {
     saveButton.disabled = false;
-  }
-});
-
-dailyLimitForm.elements.namedItem("enabled").addEventListener("change", async (event) => {
-  try {
-    const enabled = event.target.checked;
-    await chrome.storage.local.set({ dailyGameLimitEnabled: enabled });
-    renderDailyLimit(dailyGamesToday, savedDailyLimit, enabled);
-    setDailyLimitStatus(enabled ? "Spiellimit aktiviert." : "Spiellimit ausgeschaltet.");
-  } catch (error) {
-    event.target.checked = !event.target.checked;
-    setDailyLimitStatus("Spiellimit konnte nicht geändert werden.", true);
   }
 });
 
@@ -278,7 +272,9 @@ function populateZen(zen) {
 
 async function saveZen() {
   try {
-    await chrome.storage.local.set({ zen: readZen() });
+    const settings = readZen();
+    await chrome.storage.local.set({ zen: settings });
+    quickZen.checked = settings.enabled;
     zenStatus.textContent = "Gespeichert und in deiner Ansicht angewendet.";
     zenStatus.classList.remove("error");
   } catch (error) {
@@ -289,12 +285,31 @@ async function saveZen() {
 
 async function loadZen() {
   const { zen } = await chrome.storage.local.get("zen");
-  populateZen({ ...ZEN_DEFAULTS, ...zen, ...(zen ? {} : { enabled: false }) });
+  const settings = { ...ZEN_DEFAULTS, ...zen, ...(zen ? {} : { enabled: false }) };
+  populateZen(settings);
+  quickZen.checked = settings.enabled;
 }
 
 zenForm.addEventListener("input", () => {
   clearTimeout(zenSaveTimer);
   zenSaveTimer = setTimeout(saveZen, 250);
+});
+
+quickZen.addEventListener("change", async () => {
+  clearTimeout(zenSaveTimer);
+  const enabled = quickZen.checked;
+  try {
+    await chrome.storage.local.set({ zen: { ...readZen(), enabled } });
+    zenForm.elements.namedItem("enabled").checked = enabled;
+    zenStatus.textContent = "Gespeichert und in deiner Ansicht angewendet.";
+    zenStatus.classList.remove("error");
+    quickStatus.textContent = "ZEN-Einstellung gespeichert.";
+    quickStatus.classList.remove("error");
+  } catch (error) {
+    quickZen.checked = !enabled;
+    quickStatus.textContent = "ZEN-Einstellung konnte nicht gespeichert werden.";
+    quickStatus.classList.add("error");
+  }
 });
 
 document.querySelector("#zen-preset").addEventListener("click", () => {
@@ -309,7 +324,9 @@ const tierStatus = document.querySelector("#tier-status");
 
 async function saveTier() {
   try {
-    await chrome.storage.local.set({ tier: { enabled: tierForm.elements.namedItem("enabled").checked } });
+    const enabled = tierForm.elements.namedItem("enabled").checked;
+    await chrome.storage.local.set({ tier: { enabled } });
+    quickTier.checked = enabled;
     tierStatus.textContent = "Gespeichert und in deiner Ansicht angewendet.";
     tierStatus.classList.remove("error");
   } catch (error) {
@@ -320,10 +337,58 @@ async function saveTier() {
 
 async function loadTier() {
   const { tier } = await chrome.storage.local.get("tier");
-  tierForm.elements.namedItem("enabled").checked = Boolean(tier?.enabled);
+  const enabled = Boolean(tier?.enabled);
+  tierForm.elements.namedItem("enabled").checked = enabled;
+  quickTier.checked = enabled;
 }
 
 tierForm.addEventListener("change", saveTier);
+
+quickTier.addEventListener("change", async () => {
+  const enabled = quickTier.checked;
+  try {
+    await chrome.storage.local.set({ tier: { enabled } });
+    tierForm.elements.namedItem("enabled").checked = enabled;
+    tierStatus.textContent = "Gespeichert und in deiner Ansicht angewendet.";
+    tierStatus.classList.remove("error");
+    quickStatus.textContent = "Tier-/Rang-Einstellung gespeichert.";
+    quickStatus.classList.remove("error");
+  } catch (error) {
+    quickTier.checked = !enabled;
+    quickStatus.textContent = "Tier-/Rang-Einstellung konnte nicht gespeichert werden.";
+    quickStatus.classList.add("error");
+  }
+});
+
+async function updateDailyLimitEnabled(enabled) {
+  await chrome.storage.local.set({ dailyGameLimitEnabled: enabled });
+  renderDailyLimit(dailyGamesToday, savedDailyLimit, enabled);
+  setDailyLimitStatus(enabled ? "Spiellimit aktiviert." : "Spiellimit ausgeschaltet.");
+}
+
+dailyLimitForm.elements.namedItem("enabled").addEventListener("change", async (event) => {
+  try {
+    await updateDailyLimitEnabled(event.target.checked);
+    quickLimit.checked = event.target.checked;
+  } catch (error) {
+    event.target.checked = !event.target.checked;
+    setDailyLimitStatus("Spiellimit konnte nicht geändert werden.", true);
+  }
+});
+
+quickLimit.addEventListener("change", async () => {
+  const enabled = quickLimit.checked;
+  try {
+    await updateDailyLimitEnabled(enabled);
+    dailyLimitForm.elements.namedItem("enabled").checked = enabled;
+    quickStatus.textContent = enabled ? "Spiellimit aktiviert." : "Spiellimit ausgeschaltet.";
+    quickStatus.classList.remove("error");
+  } catch (error) {
+    quickLimit.checked = !enabled;
+    quickStatus.textContent = "Spiellimit konnte nicht geändert werden.";
+    quickStatus.classList.add("error");
+  }
+});
 
 loadSettings()
   .then(() => loadPageData())
