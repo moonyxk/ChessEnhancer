@@ -6,8 +6,39 @@
   font-synthesis: none;
 }
 
-#status.error {
+#status.error,
+#zen-status.error {
   color: #b42318;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.player-card .switch-row {
+  margin: 10px 0 0;
+}
+
+.field-row,
+.zen-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.zen-grid label {
+  display: block;
+}
+
+#zen-status {
+  margin: 0;
+  color: #596760;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 * {

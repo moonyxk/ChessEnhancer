@@ -134,6 +134,76 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+const ZEN_SCOPE_FIELDS = ["name", "rating", "avatar", "flag", "title", "flair", "captured"];
+const ZEN_DEFAULTS = {
+  enabled: true,
+  name: "opponent",
+  nameOpponent: "Player1",
+  nameOwn: "Player2",
+  rating: "opponent",
+  avatar: "off",
+  flag: "off",
+  title: "off",
+  flair: "off",
+  captured: "off",
+  clock: false
+};
+const zenForm = document.querySelector("#zen-form");
+const zenStatus = document.querySelector("#zen-status");
+let zenSaveTimer;
+
+function readZen() {
+  const zen = {
+    enabled: zenForm.elements.namedItem("enabled").checked,
+    nameOpponent: zenForm.elements.namedItem("nameOpponent").value.trim(),
+    nameOwn: zenForm.elements.namedItem("nameOwn").value.trim(),
+    clock: zenForm.elements.namedItem("clock").checked
+  };
+  for (const field of ZEN_SCOPE_FIELDS) zen[field] = zenForm.elements.namedItem(field).value;
+  return zen;
+}
+
+function populateZen(zen) {
+  zenForm.elements.namedItem("enabled").checked = zen.enabled;
+  zenForm.elements.namedItem("nameOpponent").value = zen.nameOpponent ?? "";
+  zenForm.elements.namedItem("nameOwn").value = zen.nameOwn ?? "";
+  zenForm.elements.namedItem("clock").checked = Boolean(zen.clock);
+  for (const field of ZEN_SCOPE_FIELDS) zenForm.elements.namedItem(field).value = zen[field] ?? "off";
+}
+
+async function saveZen() {
+  try {
+    await chrome.storage.local.set({ zen: readZen() });
+    zenStatus.textContent = "Gespeichert und in deiner Ansicht angewendet.";
+    zenStatus.classList.remove("error");
+  } catch (error) {
+    zenStatus.textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
+    zenStatus.classList.add("error");
+  }
+}
+
+async function loadZen() {
+  const { zen } = await chrome.storage.local.get("zen");
+  populateZen({ ...ZEN_DEFAULTS, ...zen, ...(zen ? {} : { enabled: false }) });
+}
+
+zenForm.addEventListener("input", () => {
+  clearTimeout(zenSaveTimer);
+  zenSaveTimer = setTimeout(saveZen, 250);
+});
+
+document.querySelector("#zen-preset").addEventListener("click", () => {
+  const preset = { ...ZEN_DEFAULTS, clock: zenForm.elements.namedItem("clock").checked };
+  for (const field of ZEN_SCOPE_FIELDS) preset[field] = "opponent";
+  populateZen(preset);
+  saveZen();
+});
+
 loadSettings()
   .then(() => loadPageData())
   .catch(() => setStatus("Einstellungen konnten nicht geladen werden.", true));
+
+loadZen().catch(() => {
+  zenStatus.textContent = "ZEN-Einstellungen konnten nicht geladen werden.";
+  zenStatus.classList.add("error");
+});

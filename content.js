@@ -6,8 +6,21 @@ const STYLE_ID = "chess-enhancer-style";
 const ADDED_FLAIR_CLASS = "ce-added-flair";
 const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
+const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
+const STORAGE_KEYS = ["playerOne", "playerTwo", "zen"];
+// Schlüssel der ZEN-Einstellung -> CSS-Klasse an der Spielerzeile
+const ZEN_ROW_CLASSES = {
+  avatar: "ce-zen-no-avatar",
+  flag: "ce-zen-no-flag",
+  title: "ce-zen-no-title",
+  flair: "ce-zen-no-flair",
+  captured: "ce-zen-no-captured"
+};
+const ZEN_CLOCK_CLASS = "ce-zen-no-clock";
+const DEFAULT_OPPONENT_NAME = "Player1";
+const DEFAULT_OWN_NAME = "Player2";
 
-let settings = { playerOne: {}, playerTwo: {} };
+let settings = { playerOne: {}, playerTwo: {}, zen: {} };
 let applyTimer;
 
 function addStyles() {
@@ -19,6 +32,12 @@ function addStyles() {
     .ce-hidden-flair { display: none !important; }
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
     .ce-player-title { margin-inline-end: 4px; font-weight: 700; }
+    .ce-zen-no-avatar .cc-avatar-component, .ce-zen-no-avatar .player-row-avatar { visibility: hidden !important; }
+    .ce-zen-no-flag .cc-country-flag-component { display: none !important; }
+    .ce-zen-no-title .cc-user-title-component, .ce-zen-no-title [data-test-element="user-tagline-title"] { display: none !important; }
+    .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i] { display: none !important; }
+    .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
+    .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
   `;
   (document.head || document.documentElement).append(style);
 }
@@ -57,9 +76,20 @@ function getVisiblePlayers() {
     .slice(0, 2);
 }
 
-function updateName(usernameElement, settingsForPlayer) {
+function getOriginalRating(element) {
+  const current = element.textContent;
+  const isOurText = current === element.dataset.ceOriginalRating || current === element.dataset.ceDisplayedRating;
+  // chess.com rendert die Wertung bei einer neuen Partie neu
+  if (element.dataset.ceOriginalRating === undefined || (current && !isOurText)) {
+    element.dataset.ceOriginalRating = current;
+    delete element.dataset.ceDisplayedRating;
+  }
+  return element.dataset.ceOriginalRating;
+}
+
+function updateName(usernameElement, settingsForPlayer, zenName = "") {
   const originalName = getOriginalUsername(usernameElement);
-  const desiredName = settingsForPlayer.name?.trim() || originalName;
+  const desiredName = zenName || settingsForPlayer.name?.trim() || originalName;
   if (usernameElement.textContent.trim() !== desiredName) {
     usernameElement.textContent = desiredName;
   }
@@ -92,7 +122,7 @@ function updateRating(row, usernameElement, settingsForPlayer) {
   const hasCustomRating = settingsForPlayer.rating !== ""
     && settingsForPlayer.rating !== undefined
     && settingsForPlayer.rating !== null;
-  let rating = row.querySelector(".cc-user-rating-white, [class*='cc-user-rating-']");
+  let rating = row.querySelector(RATING_SELECTOR);
 
   if (!rating && hasCustomRating) {
     rating = document.createElement("div");
@@ -113,10 +143,7 @@ function updateRating(row, usernameElement, settingsForPlayer) {
     return;
   }
 
-  if (rating.dataset.ceOriginalRating === undefined) {
-    rating.dataset.ceOriginalRating = rating.textContent;
-  }
-  const originalRating = rating.dataset.ceOriginalRating;
+  const originalRating = getOriginalRating(rating);
   const desiredRating = hasCustomRating
     ? /\d[\d,]*/.test(originalRating)
       ? originalRating.replace(/\d[\d,]*/, String(settingsForPlayer.rating))
@@ -124,6 +151,43 @@ function updateRating(row, usernameElement, settingsForPlayer) {
     : originalRating;
 
   if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+  rating.dataset.ceDisplayedRating = desiredRating;
+}
+
+function updateZenRating(row, hide) {
+  const rating = row.querySelector(RATING_SELECTOR);
+  if (!rating || rating.dataset.chessEnhancer === "rating") return;
+
+  if (hide) {
+    const originalRating = getOriginalRating(rating);
+    const desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
+    if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+    rating.dataset.ceDisplayedRating = desiredRating;
+    rating.dataset.ceZenRating = "1";
+  } else if (rating.dataset.ceZenRating) {
+    const originalRating = getOriginalRating(rating);
+    if (rating.textContent !== originalRating) rating.textContent = originalRating;
+    rating.dataset.ceDisplayedRating = originalRating;
+    delete rating.dataset.ceZenRating;
+  }
+}
+
+function zenAppliesTo(scope, isOwn) {
+  return scope === "both" || (scope === "own" && isOwn) || (scope === "opponent" && !isOwn);
+}
+
+// Unten (.board-layout-bottom) sitzt immer der eigene Spieler, auch bei gedrehtem Brett.
+function isOwnRow(row, rows) {
+  if (row.closest(".board-layout-bottom")) return true;
+  if (row.closest(".board-layout-top")) return false;
+  return rows.length > 1 && rows.indexOf(row) === rows.length - 1;
+}
+
+function updateZenClasses(row, zen, isOwn) {
+  for (const [key, className] of Object.entries(ZEN_ROW_CLASSES)) {
+    const shouldHide = zenAppliesTo(zen[key], isOwn);
+    if (row.classList.contains(className) !== shouldHide) row.classList.toggle(className, shouldHide);
+  }
 }
 
 function updateFlair(row, usernameElement, settingsForPlayer) {
@@ -162,25 +226,48 @@ function updateFlair(row, usernameElement, settingsForPlayer) {
   usernameElement.insertAdjacentElement("afterend", image);
 }
 
-function applyPlayer(settingsForPlayer = {}) {
-  const targetUsername = normalizeUsername(settingsForPlayer.username);
-  if (!targetUsername) return;
+function findCustomPlayer(originalName) {
+  const normalized = normalizeUsername(originalName);
+  if (!normalized) return null;
+  return [settings.playerOne, settings.playerTwo].find((player) => normalizeUsername(player?.username) === normalized) || null;
+}
 
-  for (const row of playerRows()) {
-    const usernameElement = getRowUsernameElement(row);
-    if (!usernameElement || normalizeUsername(getOriginalUsername(usernameElement)) !== targetUsername) continue;
+function applyRow(row, rows, zen) {
+  const usernameElement = getRowUsernameElement(row);
+  if (!usernameElement) return;
 
-    updateName(usernameElement, settingsForPlayer);
-    updateTitle(usernameElement, settingsForPlayer);
-    updateRating(row, usernameElement, settingsForPlayer);
-    updateFlair(row, usernameElement, settingsForPlayer);
+  const customPlayer = findCustomPlayer(getOriginalUsername(usernameElement));
+  const isOwn = isOwnRow(row, rows);
+
+  let zenName = "";
+  if (zenAppliesTo(zen.name, isOwn)) {
+    zenName = (isOwn ? zen.nameOwn : zen.nameOpponent)?.trim() || (isOwn ? DEFAULT_OWN_NAME : DEFAULT_OPPONENT_NAME);
   }
+  const hideRating = zenAppliesTo(zen.rating, isOwn);
+
+  if (customPlayer || zenName || usernameElement.dataset.ceDisplayedName !== undefined) {
+    updateName(usernameElement, customPlayer || {}, zenName);
+  }
+  if (customPlayer) {
+    updateTitle(usernameElement, customPlayer);
+    if (!hideRating) updateRating(row, usernameElement, customPlayer);
+    updateFlair(row, usernameElement, customPlayer);
+  }
+
+  updateZenRating(row, hideRating);
+  updateZenClasses(row, zen, isOwn);
 }
 
 function applySettings() {
   addStyles();
-  applyPlayer(settings.playerOne);
-  applyPlayer(settings.playerTwo);
+  const zen = settings.zen?.enabled ? settings.zen : {};
+  const hideClocks = Boolean(zen.clock);
+  if (document.documentElement.classList.contains(ZEN_CLOCK_CLASS) !== hideClocks) {
+    document.documentElement.classList.toggle(ZEN_CLOCK_CLASS, hideClocks);
+  }
+
+  const rows = playerRows();
+  rows.forEach((row) => applyRow(row, rows, zen));
 }
 
 function scheduleApply() {
@@ -230,30 +317,43 @@ function getPageData() {
     .slice(0, 2);
 }
 
+// Namen stellt applySettings wieder her; hier werden nur die übrigen Felder des alten Spielers zurückgesetzt.
 function clearOldPlayer(oldPlayer) {
-  if (!oldPlayer?.username) return;
-  applyPlayer({ ...oldPlayer, name: "", title: "", rating: "", hideFlair: false, flair: "" });
+  const targetUsername = normalizeUsername(oldPlayer?.username);
+  if (!targetUsername) return;
+
+  for (const row of playerRows()) {
+    const usernameElement = getRowUsernameElement(row);
+    if (!usernameElement || normalizeUsername(getOriginalUsername(usernameElement)) !== targetUsername) continue;
+
+    updateTitle(usernameElement, {});
+    updateRating(row, usernameElement, {});
+    updateFlair(row, usernameElement, {});
+  }
 }
 
-chrome.storage.local.get(["playerOne", "playerTwo"])
-  .then((savedSettings) => {
-    settings = savedSettings;
-    applySettings();
-  })
+function loadSettings() {
+  return chrome.storage.local.get(STORAGE_KEYS).then((savedSettings) => {
+    settings = { playerOne: {}, playerTwo: {}, zen: {}, ...savedSettings };
+  });
+}
+
+loadSettings()
+  .then(applySettings)
   .catch((error) => console.error("ChessEnhancer: Einstellungen konnten nicht geladen werden.", error));
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
 
-  for (const key of ["playerOne", "playerTwo"]) {
+  for (const key of STORAGE_KEYS) {
     if (!changes[key]) continue;
 
-    const previousPlayer = settings[key] || {};
-    const nextPlayer = changes[key].newValue || {};
-    if (normalizeUsername(previousPlayer.username) !== normalizeUsername(nextPlayer.username)) {
-      clearOldPlayer(previousPlayer);
+    const previous = settings[key] || {};
+    const next = changes[key].newValue || {};
+    if (key !== "zen" && normalizeUsername(previous.username) !== normalizeUsername(next.username)) {
+      clearOldPlayer(previous);
     }
-    settings[key] = nextPlayer;
+    settings[key] = next;
   }
 
   scheduleApply();
@@ -275,9 +375,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   } else if (message.type === "GET_VISIBLE_PLAYERS") {
     sendResponse({ players: getVisiblePlayers() });
   } else if (message.type === "APPLY_SETTINGS") {
-    chrome.storage.local.get(["playerOne", "playerTwo"])
-      .then((savedSettings) => {
-        settings = savedSettings;
+    loadSettings()
+      .then(() => {
         applySettings();
         sendResponse({ applied: true });
       })

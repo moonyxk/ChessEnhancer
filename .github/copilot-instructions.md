@@ -13,7 +13,7 @@ Es gibt weder Build noch Tests noch Linter. Nützlich sind:
 
 Drei Teile, die über `chrome.storage.local` und Nachrichten zusammenspielen:
 
-- `popup.html` / `popup.css` / `popup.js`: Popup mit Tabs (derzeit nur **Namen**). Schreibt `{ playerOne, playerTwo }` (je `{ username, name }`) nach `chrome.storage.local`.
+- `popup.html` / `popup.css` / `popup.js`: Popup mit Tabs (**Namen**, **ZEN**). **Namen** schreibt `{ playerOne, playerTwo }` (je `{ username, name }`), **ZEN** speichert automatisch `zen` (`enabled`, Bereiche `off|opponent|own|both` für `name`, `rating`, `avatar`, `flag`, `title`, `flair`, `captured`, dazu `nameOpponent`, `nameOwn`, `clock`) nach `chrome.storage.local`.
 - `content.js`: Wird auf `chess.com` per Manifest injiziert (`document_idle`). Liest die Einstellungen, ersetzt Texte in den Spielerzeilen und wendet sie über `MutationObserver` + `storage.onChanged` erneut an, wenn chess.com neu rendert oder sich die Einstellungen ändern.
 - Popup ↔ Content-Script: `GET_PAGE_DATA`, `GET_VISIBLE_PLAYERS`, `APPLY_SETTINGS` (`chrome.tabs.sendMessage`). Fehlt das Content-Script im Tab („Receiving end does not exist“), injiziert `popup.js` es per `chrome.scripting.executeScript` nach (`sendToChessPage`).
 

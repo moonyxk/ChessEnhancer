@@ -17,6 +17,7 @@
       </header>
       <nav class="tabs" role="tablist" aria-label="Bereiche">
         <button class="tab" id="tab-names" type="button" role="tab" aria-selected="true" aria-controls="panel-names" data-tab="names">Namen</button>
+        <button class="tab" id="tab-zen" type="button" role="tab" aria-selected="false" aria-controls="panel-zen" data-tab="zen">ZEN</button>
       </nav>
 
       <section class="tab-panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names">
@@ -59,6 +60,113 @@
           <button type="submit">Änderungen speichern</button>
         </div>
       </form>
+      </section>
+
+      <section class="tab-panel" id="panel-zen" role="tabpanel" aria-labelledby="tab-zen" data-panel="zen" hidden>
+        <p class="intro">Anonymisiere die Partie und blende Ablenkungen aus – nur in deiner Ansicht. „Ich“ ist der Spieler unten am Brett, „Gegner“ der oben. Änderungen werden sofort gespeichert.</p>
+
+        <form id="zen-form">
+          <label class="switch-row">
+            <input type="checkbox" name="enabled">
+            <span>ZEN-Modus aktiv</span>
+          </label>
+
+          <section class="player-card">
+            <div class="card-heading">
+              <h2>Namen ersetzen</h2>
+            </div>
+            <label>
+              Wer?
+              <select name="name">
+                <option value="off">Niemand</option>
+                <option value="opponent">Nur Gegner</option>
+                <option value="own">Nur ich</option>
+                <option value="both">Beide</option>
+              </select>
+            </label>
+            <div class="field-row">
+              <label class="name-label">
+                Ersatz für Gegner
+                <input name="nameOpponent" autocomplete="off" placeholder="Player1">
+              </label>
+              <label class="name-label">
+                Ersatz für mich
+                <input name="nameOwn" autocomplete="off" placeholder="Player2">
+              </label>
+            </div>
+          </section>
+
+          <section class="player-card">
+            <div class="card-heading">
+              <h2>Verbergen</h2>
+            </div>
+            <div class="zen-grid">
+              <label>
+                Elo (als ?)
+                <select name="rating">
+                  <option value="off">Nein</option>
+                  <option value="opponent">Nur Gegner</option>
+                  <option value="own">Nur ich</option>
+                  <option value="both">Beide</option>
+                </select>
+              </label>
+              <label>
+                Profilbild
+                <select name="avatar">
+                  <option value="off">Nein</option>
+                  <option value="opponent">Nur Gegner</option>
+                  <option value="own">Nur ich</option>
+                  <option value="both">Beide</option>
+                </select>
+              </label>
+              <label>
+                Länderflagge
+                <select name="flag">
+                  <option value="off">Nein</option>
+                  <option value="opponent">Nur Gegner</option>
+                  <option value="own">Nur ich</option>
+                  <option value="both">Beide</option>
+                </select>
+              </label>
+              <label>
+                Titel (GM, IM …)
+                <select name="title">
+                  <option value="off">Nein</option>
+                  <option value="opponent">Nur Gegner</option>
+                  <option value="own">Nur ich</option>
+                  <option value="both">Beide</option>
+                </select>
+              </label>
+              <label>
+                Flair / Abzeichen
+                <select name="flair">
+                  <option value="off">Nein</option>
+                  <option value="opponent">Nur Gegner</option>
+                  <option value="own">Nur ich</option>
+                  <option value="both">Beide</option>
+                </select>
+              </label>
+              <label>
+                Geschlagene Figuren
+                <select name="captured">
+                  <option value="off">Nein</option>
+                  <option value="opponent">Nur Gegner</option>
+                  <option value="own">Nur ich</option>
+                  <option value="both">Beide</option>
+                </select>
+              </label>
+            </div>
+            <label class="switch-row">
+              <input type="checkbox" name="clock">
+              <span>Uhren ausblenden (die Zeit läuft weiter)</span>
+            </label>
+          </section>
+
+          <div class="form-footer">
+            <button class="detect-button" id="zen-preset" type="button">Alles beim Gegner verbergen</button>
+            <p id="zen-status" role="status" aria-live="polite">Änderungen gelten nur in deiner Ansicht.</p>
+          </div>
+        </form>
       </section>
       <footer>Deine Einstellungen werden nur in diesem Browser gespeichert.</footer>
     </main>
