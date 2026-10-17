@@ -73,11 +73,12 @@ function getOriginalUsername(element) {
   const current = element.textContent.trim();
   const isOurText = current === element.dataset.ceOriginalName || current === element.dataset.ceDisplayedName;
   // chess.com kann das Element bei einer neuen Partie wiederverwenden
-  if (element.dataset.ceOriginalName === undefined || (current && !isOurText)) {
+  // Ein leeres Element (Name noch nicht geladen) ist kein Original und darf nicht überschrieben werden.
+  if (current && (element.dataset.ceOriginalName === undefined || !isOurText)) {
     element.dataset.ceOriginalName = current;
     delete element.dataset.ceDisplayedName;
   }
-  return element.dataset.ceOriginalName;
+  return element.dataset.ceOriginalName || "";
 }
 
 function getVisiblePlayers() {
@@ -268,7 +269,11 @@ function applyRow(row, rows, zen, tierEnabled) {
   const usernameElement = getRowUsernameElement(row);
   if (!usernameElement) return;
 
-  const customPlayer = findCustomPlayer(getOriginalUsername(usernameElement));
+  const originalName = getOriginalUsername(usernameElement);
+  // Name noch nicht geladen: Element unverändert lassen, sonst geht der echte Name verloren.
+  if (!originalName) return;
+
+  const customPlayer = findCustomPlayer(originalName);
   const isOwn = isOwnRow(row, rows);
 
   let zenName = "";
