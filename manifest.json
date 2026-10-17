@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "ChessEnhancer",
+  "version": "0.1.0",
+  "description": "Passe Namen, Titel, Ratings und Flair in deiner chess.com-Ansicht an.",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.chess.com/*",
+        "https://chess.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ChessEnhancer"
+  }
+}

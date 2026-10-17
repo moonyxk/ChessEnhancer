@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChessEnhancer</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main>
+      <header class="header">
+        <div class="brand-mark" aria-hidden="true">♞</div>
+        <div>
+          <p class="eyebrow">PRIVATE ANSICHT</p>
+          <h1>ChessEnhancer</h1>
+        </div>
+      </header>
+      <p class="intro">Passe an, wie die beiden Spieler dir auf chess.com angezeigt werden.</p>
+
+      <form id="player-form">
+        <section class="player-card" aria-labelledby="player-one-heading">
+          <div class="card-heading">
+            <span class="player-index">01</span>
+            <h2 id="player-one-heading">Spieler 1</h2>
+          </div>
+          <label>
+            chess.com-Benutzername <span class="required">* zum Zuordnen</span>
+            <input name="one-username" autocomplete="off" placeholder="z. B. Hikaru" required>
+          </label>
+          <div class="field-row">
+            <label>
+              Anzeigename
+              <input name="one-name" autocomplete="off" placeholder="Unverändert">
+            </label>
+            <label>
+              Titel
+              <input name="one-title" autocomplete="off" placeholder="GM, IM, FM …">
+            </label>
+          </div>
+          <label class="rating-label">
+            Rating
+            <input name="one-rating" type="number" min="0" max="4000" inputmode="numeric" placeholder="Unverändert">
+          </label>
+          <div class="flair-row">
+            <label class="check-label">
+              <input name="one-hide-flair" type="checkbox">
+              <span>Flair ausblenden</span>
+            </label>
+            <label class="flair-select-label">
+              Flair hinzufügen
+              <select name="one-flair">
+                <option value="">Kein zusätzliches Flair</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="player-card" aria-labelledby="player-two-heading">
+          <div class="card-heading">
+            <span class="player-index">02</span>
+            <h2 id="player-two-heading">Spieler 2</h2>
+          </div>
+          <label>
+            chess.com-Benutzername <span class="required">* zum Zuordnen</span>
+            <input name="two-username" autocomplete="off" placeholder="z. B. MagnusCarlsen" required>
+          </label>
+          <div class="field-row">
+            <label>
+              Anzeigename
+              <input name="two-name" autocomplete="off" placeholder="Unverändert">
+            </label>
+            <label>
+              Titel
+              <input name="two-title" autocomplete="off" placeholder="GM, IM, FM …">
+            </label>
+          </div>
+          <label class="rating-label">
+            Rating
+            <input name="two-rating" type="number" min="0" max="4000" inputmode="numeric" placeholder="Unverändert">
+          </label>
+          <div class="flair-row">
+            <label class="check-label">
+              <input name="two-hide-flair" type="checkbox">
+              <span>Flair ausblenden</span>
+            </label>
+            <label class="flair-select-label">
+              Flair hinzufügen
+              <select name="two-flair">
+                <option value="">Kein zusätzliches Flair</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <div class="form-footer">
+          <p id="status" role="status" aria-live="polite">Änderungen gelten nur in deiner Ansicht.</p>
+          <button type="submit">Änderungen speichern</button>
+        </div>
+      </form>
+      <footer>Nur lokal in deinem Browser. chess.com wird nicht verändert.</footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
