@@ -15,7 +15,11 @@ Nach einer Änderung an den Erweiterungsdateien muss die Erweiterung auf `chrome
 
 ## Flair
 
-Die Flair-Auswahl wird, soweit auf der geöffneten chess.com-Seite vorhanden, aus den dort sichtbaren chess.com-Flair-Grafiken aufgebaut. **Flair ausblenden** blendet die erkannten Flair-/Badge-Elemente für den zugeordneten Spieler aus. Ein ausgewähltes Flair wird als lokale Bildkopie in der Spieleranzeige ergänzt.
+Die Flair-Auswahl wird aus den Flair-/Badge-Grafiken in den erkannten Spielerzeilen der geöffneten Seite aufgebaut. **Flair ausblenden** blendet die erkannten Flair-/Badge-Elemente für den zugeordneten Spieler aus. Ein ausgewähltes Flair wird als lokale Bildkopie in der Spieleranzeige ergänzt. Sind auf der Seite keine Flair-Grafiken in den Spielerzeilen vorhanden, bleibt die Auswahl leer.
+
+## Erkennung der Spieleranzeige
+
+Auf chess.com-Spielseiten ordnet die Erweiterung Spieler über `data-test-element="user-tagline-username"` in den `.player-row-component`-Zeilen zu. Das Rating wird in `.cc-user-rating-white` angepasst oder, falls dort noch kein Rating angezeigt wird, lokal ergänzt. Der eingetragene Benutzername muss dem chess.com-Namen in der Spielerzeile entsprechen.
 
 ## Berechtigungen und Grenzen
 

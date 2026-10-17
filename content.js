@@ -11,6 +11,7 @@ function addStyles() {
   style.textContent = `
     .ce-hidden-flair { display: none !important; }
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
+    .ce-player-title { margin-inline-end: 4px; font-weight: 700; }
   `;
   (document.head || document.documentElement).append(style);
 }
@@ -81,7 +82,59 @@ function updateField(container, kind, value) {
   if (target.textContent.trim() !== desiredValue) target.textContent = desiredValue;
 }
 
-function updateFlair(container, settings) {
+function updatePlayerRow(usernameElement, settings) {
+  const row = usernameElement.closest(".player-row-component, .player-row, [id^='player-']");
+  const container = row || usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement;
+  if (!container) return;
+
+  if (usernameElement.dataset.ceOriginalName === undefined) {
+    usernameElement.dataset.ceOriginalName = usernameElement.textContent.trim();
+  }
+  const desiredName = settings.name || usernameElement.dataset.ceOriginalName;
+  if (usernameElement.textContent.trim() !== desiredName) usernameElement.textContent = desiredName;
+
+  const userBlock = usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement;
+  if (userBlock) {
+    let title = userBlock.querySelector(":scope > .ce-player-title");
+    if (settings.title) {
+      if (!title) {
+        title = document.createElement("span");
+        title.className = "ce-player-title";
+        usernameElement.insertAdjacentElement("beforebegin", title);
+      }
+      if (title.textContent !== settings.title) title.textContent = settings.title;
+    } else {
+      title?.remove();
+    }
+  }
+
+  let rating = container.querySelector(".cc-user-rating-white, [class*='user-rating']");
+  const hasCustomRating = settings.rating !== "" && settings.rating !== undefined && settings.rating !== null;
+  if (!rating && hasCustomRating && userBlock) {
+    rating = document.createElement("div");
+    rating.className = "cc-text-medium cc-user-rating-white ce-player-rating";
+    usernameElement.insertAdjacentElement("afterend", rating);
+  }
+  if (rating) {
+    if (rating.classList.contains("ce-player-rating")) {
+      if (!hasCustomRating) rating.remove();
+      else rating.textContent = `(${settings.rating})`;
+    } else {
+      if (rating.dataset.ceOriginal === undefined) rating.dataset.ceOriginal = rating.textContent;
+      const originalText = rating.dataset.ceOriginal;
+      const desiredRating = hasCustomRating
+        ? /\d[\d,]*/.test(originalText)
+          ? originalText.replace(/\d[\d,]*/, String(settings.rating))
+          : `(${settings.rating})`
+        : originalText;
+      if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+    }
+  }
+
+  updateFlair(container, settings, usernameElement);
+}
+
+function updateFlair(container, settings, insertionPoint) {
   container.querySelectorAll(".ce-hidden-flair").forEach((element) => element.classList.remove("ce-hidden-flair"));
   const addedFlairs = [...container.querySelectorAll(`.${BADGE_CLASS}`)];
 
@@ -103,20 +156,27 @@ function updateFlair(container, settings) {
   badge.src = settings.flair;
   badge.alt = "ChessEnhancer Flair";
   badge.title = "ChessEnhancer Flair";
-  container.append(badge);
+  if (insertionPoint?.parentElement) insertionPoint.insertAdjacentElement("afterend", badge);
+  else container.append(badge);
 }
 
 function applyPlayer(settings) {
   const username = settings.username?.trim();
   if (!username) return;
-  const links = memberLinks(username);
+  const normalizedUsername = username.toLowerCase();
+  const taggedNames = [...document.querySelectorAll('[data-test-element="user-tagline-username"], .cc-user-username-component')]
+    .filter((element) => (element.dataset.ceOriginalName || element.textContent.trim()).toLowerCase() === normalizedUsername);
 
-  for (const link of links) {
+  for (const usernameElement of taggedNames) {
+    updatePlayerRow(usernameElement, settings);
+  }
+
+  for (const link of memberLinks(username)) {
     const container = playerContainer(link);
     replaceVisibleName(link, username, settings.name || "");
     updateField(container, "title", settings.title || "");
     updateField(container, "rating", settings.rating === "" || settings.rating === undefined || settings.rating === null ? "" : String(settings.rating));
-    updateFlair(container, settings);
+    updateFlair(container, settings, link);
   }
 }
 
@@ -132,7 +192,10 @@ function scheduleApply() {
 }
 
 function availableFlairs() {
-  const candidates = [...document.querySelectorAll('[class*="flair" i] img, [class*="badge" i] img, img[alt*="flair" i], img[title*="flair" i]')];
+  const playerRows = [...document.querySelectorAll(".player-row-component, .player-row")];
+  const candidates = playerRows.flatMap((row) => [
+    ...row.querySelectorAll('[class*="flair" i] img, [class*="badge" i] img, img[alt*="flair" i], img[title*="flair" i]')
+  ]);
   const unique = new Map();
 
   for (const image of candidates) {
