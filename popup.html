@@ -194,8 +194,14 @@
         </section>
         <form id="daily-limit-form">
           <section class="player-card">
-            <label for="daily-limit">Tägliches Limit (0 bis 15)</label>
-            <input id="daily-limit" name="limit" type="number" min="0" max="15" step="1" required>
+            <label class="switch-row">
+              <input type="checkbox" name="enabled">
+              <span>Spiellimit aktiv</span>
+            </label>
+          </section>
+          <section class="player-card">
+            <label for="daily-limit">Partien pro Tag (ab 0, ohne Höchstgrenze)</label>
+            <input id="daily-limit" name="limit" type="number" min="0" step="1" required>
           </section>
           <div class="form-footer">
             <p id="daily-limit-status" role="status" aria-live="polite">Das Limit wird nur in diesem Browser gespeichert.</p>

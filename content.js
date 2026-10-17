@@ -8,9 +8,8 @@ const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
 const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
 const STORAGE_KEYS = ["playerOne", "playerTwo", "zen", "tier"];
-const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameDate", "dailyGamesToday"];
+const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_GAME_LIMIT_DEFAULT = 3;
-const DAILY_GAME_LIMIT_MAX = 15;
 const DAILY_GAME_BUTTON_SELECTOR = [
   ".new-game-margin-component .ui_v5-button-large.ui_v5-button-full",
   ".new-game-index-content .ui_v5-button-large.ui_v5-button-full",
@@ -77,9 +76,9 @@ async function loadDailyGameState() {
   const today = localDateKey();
   const limit = Number.isInteger(saved.dailyGameLimit)
     && saved.dailyGameLimit >= 0
-    && saved.dailyGameLimit <= DAILY_GAME_LIMIT_MAX
     ? saved.dailyGameLimit
     : DAILY_GAME_LIMIT_DEFAULT;
+  const enabled = saved.dailyGameLimitEnabled !== false;
   const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
@@ -87,10 +86,12 @@ async function loadDailyGameState() {
     ? Math.max(storedGamesToday, dailyGameState.gamesToday)
     : storedGamesToday;
 
-  dailyGameState = { date: today, limit, gamesToday };
-  if (saved.dailyGameLimit !== limit || saved.dailyGameDate !== today || saved.dailyGamesToday !== storedGamesToday) {
+  dailyGameState = { date: today, limit, enabled, gamesToday };
+  if (saved.dailyGameLimit !== limit || saved.dailyGameLimitEnabled !== enabled
+    || saved.dailyGameDate !== today || saved.dailyGamesToday !== storedGamesToday) {
     await chrome.storage.local.set({
       dailyGameLimit: limit,
+      dailyGameLimitEnabled: enabled,
       dailyGameDate: today,
       dailyGamesToday: storedGamesToday
     });
@@ -103,15 +104,15 @@ async function recordDailyGameStart() {
   const today = localDateKey();
   const limit = Number.isInteger(saved.dailyGameLimit)
     && saved.dailyGameLimit >= 0
-    && saved.dailyGameLimit <= DAILY_GAME_LIMIT_MAX
     ? saved.dailyGameLimit
     : DAILY_GAME_LIMIT_DEFAULT;
+  const enabled = saved.dailyGameLimitEnabled !== false;
   const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
 
-  if (storedGamesToday >= limit) {
-    dailyGameState = { date: today, limit, gamesToday: Math.max(storedGamesToday, dailyGameState?.gamesToday || 0) };
+  if (enabled && storedGamesToday >= limit) {
+    dailyGameState = { date: today, limit, enabled, gamesToday: Math.max(storedGamesToday, dailyGameState?.gamesToday || 0) };
     applyDailyGameLimit();
     return;
   }
@@ -120,6 +121,7 @@ async function recordDailyGameStart() {
   dailyGameState = {
     date: today,
     limit,
+    enabled,
     gamesToday: Math.max(gamesToday, dailyGameState?.date === today ? dailyGameState.gamesToday : 0)
   };
   await chrome.storage.local.set({
@@ -132,7 +134,7 @@ async function recordDailyGameStart() {
 
 function applyDailyGameLimit() {
   if (!dailyGameState) return;
-  const reached = dailyGameState.gamesToday >= dailyGameState.limit;
+  const reached = dailyGameState.enabled && dailyGameState.gamesToday >= dailyGameState.limit;
   const buttons = new Set(document.querySelectorAll(DAILY_GAME_BUTTON_SELECTOR));
   for (const button of buttons) {
     if (reached) {
@@ -182,7 +184,7 @@ function blockDailyGameStart(event) {
   const startElement = event.target.closest(DAILY_GAME_START_SELECTOR);
   if (!startElement) return;
 
-  if (dailyGameState && dailyGameState.gamesToday >= dailyGameState.limit) {
+  if (dailyGameState?.enabled && dailyGameState.gamesToday >= dailyGameState.limit) {
     event.preventDefault();
     event.stopImmediatePropagation();
     applyDailyGameLimit();

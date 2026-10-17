@@ -2,11 +2,12 @@ const form = document.querySelector("#player-form");
 const status = document.querySelector("#status");
 const detectButton = document.querySelector("#detect-players");
 const DAILY_LIMIT_DEFAULT = 3;
-const DAILY_LIMIT_MAX = 15;
 const dailyLimitForm = document.querySelector("#daily-limit-form");
 const dailyLimitStatus = document.querySelector("#daily-limit-status");
 const dailyGamesCount = document.querySelector("#daily-games-count");
 const dailyLimitNote = document.querySelector("#daily-limit-note");
+let dailyGamesToday = 0;
+let savedDailyLimit = DAILY_LIMIT_DEFAULT;
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -20,32 +21,43 @@ function setDailyLimitStatus(message, isError = false) {
   dailyLimitStatus.classList.toggle("error", isError);
 }
 
+function renderDailyLimit(gamesToday, limit, enabled) {
+  dailyGamesToday = gamesToday;
+  savedDailyLimit = limit;
+  dailyGamesCount.textContent = `${gamesToday} von ${limit} Partien`;
+  dailyLimitNote.textContent = !enabled
+    ? "Das Spiellimit ist ausgeschaltet."
+    : gamesToday >= limit
+      ? "Tageslimit erreicht. Morgen kannst du wieder neue Partien starten."
+      : `Du kannst heute noch ${limit - gamesToday} ${limit - gamesToday === 1 ? "Partie" : "Partien"} starten.`;
+}
+
 async function loadDailyLimit() {
-  const keys = ["dailyGameLimit", "dailyGameDate", "dailyGamesToday"];
+  const keys = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
   const saved = await chrome.storage.local.get(keys);
   const today = localDateKey();
   const limit = Number.isInteger(saved.dailyGameLimit)
     && saved.dailyGameLimit >= 0
-    && saved.dailyGameLimit <= DAILY_LIMIT_MAX
     ? saved.dailyGameLimit
     : DAILY_LIMIT_DEFAULT;
+  const enabled = saved.dailyGameLimitEnabled !== false;
   const gamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
 
-  if (saved.dailyGameLimit !== limit || saved.dailyGameDate !== today || saved.dailyGamesToday !== gamesToday) {
+  if (saved.dailyGameLimit !== limit || saved.dailyGameLimitEnabled !== enabled
+    || saved.dailyGameDate !== today || saved.dailyGamesToday !== gamesToday) {
     await chrome.storage.local.set({
       dailyGameLimit: limit,
+      dailyGameLimitEnabled: enabled,
       dailyGameDate: today,
       dailyGamesToday: gamesToday
     });
   }
 
   dailyLimitForm.elements.namedItem("limit").value = String(limit);
-  dailyGamesCount.textContent = `${gamesToday} von ${limit} Partien`;
-  dailyLimitNote.textContent = gamesToday >= limit
-    ? "Tageslimit erreicht. Morgen kannst du wieder neue Partien starten."
-    : `Du kannst heute noch ${limit - gamesToday} ${limit - gamesToday === 1 ? "Partie" : "Partien"} starten.`;
+  dailyLimitForm.elements.namedItem("enabled").checked = enabled;
+  renderDailyLimit(gamesToday, limit, enabled);
 }
 
 function setStatus(message, isError = false) {
@@ -138,8 +150,8 @@ dailyLimitForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const field = dailyLimitForm.elements.namedItem("limit");
   const limit = Number(field.value);
-  if (!Number.isInteger(limit) || limit < 0 || limit > DAILY_LIMIT_MAX) {
-    setDailyLimitStatus("Gib eine ganze Zahl zwischen 0 und 15 ein.", true);
+  if (!field.value.trim() || !Number.isInteger(limit) || limit < 0) {
+    setDailyLimitStatus("Gib eine ganze Zahl ab 0 ein.", true);
     return;
   }
 
@@ -151,20 +163,33 @@ dailyLimitForm.addEventListener("submit", async (event) => {
     const gamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
       ? Math.max(0, saved.dailyGamesToday)
       : 0;
+    const enabled = dailyLimitForm.elements.namedItem("enabled").checked;
     await chrome.storage.local.set({
       dailyGameLimit: limit,
+      dailyGameLimitEnabled: enabled,
       dailyGameDate: today,
       dailyGamesToday: gamesToday
     });
-    dailyGamesCount.textContent = `${gamesToday} von ${limit} Partien`;
-    dailyLimitNote.textContent = gamesToday >= limit
-      ? "Tageslimit erreicht. Morgen kannst du wieder neue Partien starten."
-      : `Du kannst heute noch ${limit - gamesToday} ${limit - gamesToday === 1 ? "Partie" : "Partien"} starten.`;
-    setDailyLimitStatus("Limit gespeichert und auf chess.com angewendet.");
+    renderDailyLimit(gamesToday, limit, enabled);
+    setDailyLimitStatus(enabled
+      ? "Limit gespeichert und auf chess.com angewendet."
+      : "Limit gespeichert und ausgeschaltet.");
   } catch (error) {
     setDailyLimitStatus("Limit konnte nicht gespeichert werden. Bitte erneut versuchen.", true);
   } finally {
     saveButton.disabled = false;
+  }
+});
+
+dailyLimitForm.elements.namedItem("enabled").addEventListener("change", async (event) => {
+  try {
+    const enabled = event.target.checked;
+    await chrome.storage.local.set({ dailyGameLimitEnabled: enabled });
+    renderDailyLimit(dailyGamesToday, savedDailyLimit, enabled);
+    setDailyLimitStatus(enabled ? "Spiellimit aktiviert." : "Spiellimit ausgeschaltet.");
+  } catch (error) {
+    event.target.checked = !event.target.checked;
+    setDailyLimitStatus("Spiellimit konnte nicht geändert werden.", true);
   }
 });
 
