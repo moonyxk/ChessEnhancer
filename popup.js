@@ -1,10 +1,25 @@
 const form = document.querySelector("#player-form");
 const status = document.querySelector("#status");
+const detectButton = document.querySelector("#detect-players");
 const fieldNames = ["username", "name", "title", "rating", "hide-flair", "flair"];
 
 function setStatus(message, isError = false) {
   status.textContent = message;
   status.classList.toggle("error", isError);
+}
+
+async function sendToChessPage(tabId, message) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, message);
+  } catch (error) {
+    if (!error.message?.includes("Receiving end does not exist")) throw error;
+
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["content.js"]
+    });
+    return chrome.tabs.sendMessage(tabId, message);
+  }
 }
 
 function readPlayer(prefix) {
@@ -32,10 +47,16 @@ function populatePlayer(prefix, player = {}) {
   form.elements.namedItem(`${prefix}-flair`).value = player.flair ?? "";
 }
 
-function populateFlairOptions(flairs, savedPlayers) {
+function populateFlairOptions(pagePlayers, savedPlayers) {
+  const flairs = [...new Map(pagePlayers.flatMap((player) => player.flairs || []).map((flair) => [
+    flair.src,
+    flair
+  ])).values()];
+
   for (const prefix of ["one", "two"]) {
     const select = form.elements.namedItem(`${prefix}-flair`);
-    const selected = savedPlayers[prefix === "one" ? "playerOne" : "playerTwo"]?.flair ?? "";
+    const playerKey = prefix === "one" ? "playerOne" : "playerTwo";
+    const selected = select.value || savedPlayers[playerKey]?.flair || "";
     select.replaceChildren(new Option("Kein zusätzliches Flair", ""));
 
     for (const flair of flairs) {
@@ -62,35 +83,93 @@ async function loadSettings() {
   populateFlairOptions([], { playerOne, playerTwo });
 }
 
-async function loadAvailableFlairs() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url) return;
-  const hostname = new URL(tab.url).hostname;
-  if (hostname !== "chess.com" && hostname !== "www.chess.com") return;
-
+async function loadPageData({ overwriteNames = false } = {}) {
   try {
-    const response = await chrome.tabs.sendMessage(tab.id, { type: "GET_AVAILABLE_FLAIRS" });
-    if (!response?.flairs) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url) {
+      setStatus("Öffne eine chess.com-Partie, damit Spieler und Flair erkannt werden.");
+      return;
+    }
+
+    const hostname = new URL(tab.url).hostname;
+    if (hostname !== "chess.com" && hostname !== "www.chess.com") {
+      setStatus("Öffne eine chess.com-Partie, damit Spieler und Flair erkannt werden.");
+      return;
+    }
+
+    const response = await sendToChessPage(tab.id, { type: "GET_PAGE_DATA" });
+    const pagePlayers = response?.players || [];
     const saved = await chrome.storage.local.get(["playerOne", "playerTwo"]);
-    populateFlairOptions(response.flairs, saved);
+    populateFlairOptions(pagePlayers, saved);
+
+    const usernameOne = form.elements.namedItem("one-username");
+    const usernameTwo = form.elements.namedItem("two-username");
+    if (pagePlayers[0] && (overwriteNames || !usernameOne.value.trim())) {
+      usernameOne.value = pagePlayers[0].username;
+    }
+    if (pagePlayers[1] && (overwriteNames || !usernameTwo.value.trim())) {
+      usernameTwo.value = pagePlayers[1].username;
+    }
+
+    const flairCount = new Set(pagePlayers.flatMap((player) => player.flairs || []).map((flair) => flair.src)).size;
+    if (pagePlayers.length && flairCount) {
+      setStatus(`${pagePlayers.length} Spieler und ${flairCount} Flair-Option(en) von chess.com übernommen.`);
+    } else if (pagePlayers.length) {
+      setStatus(`${pagePlayers.length} Spieler erkannt. Auf dieser Seite wurden keine Flair-Grafiken gefunden.`);
+    } else {
+      setStatus("Keine Spieler gefunden. Öffne eine laufende oder beendete Partie und lade die Seite neu.");
+    }
   } catch (error) {
-    setStatus("Flair-Auswahl auf dieser chess.com-Seite nicht verfügbar.");
+    setStatus("Seite konnte nicht gelesen werden. Lade chess.com neu und öffne das Popup erneut.", true);
   }
 }
+
+detectButton.addEventListener("click", async () => {
+  detectButton.disabled = true;
+  try {
+    setStatus("Lese Spielernamen und Flair von chess.com …");
+    await loadPageData({ overwriteNames: true });
+  } finally {
+    detectButton.disabled = false;
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const playerOne = readPlayer("one");
   const playerTwo = readPlayer("two");
+  const saveButton = form.querySelector('button[type="submit"]');
 
+  if (playerOne.username.toLowerCase() === playerTwo.username.toLowerCase()) {
+    setStatus("Bitte trage zwei unterschiedliche Benutzernamen ein.", true);
+    return;
+  }
+
+  saveButton.disabled = true;
   try {
     await chrome.storage.local.set({ playerOne, playerTwo });
-    setStatus("Gespeichert – Änderungen sind jetzt lokal aktiv.");
+
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const hostname = tab?.url ? new URL(tab.url).hostname : "";
+      if (tab?.id && (hostname === "chess.com" || hostname === "www.chess.com")) {
+        const response = await sendToChessPage(tab.id, { type: "APPLY_SETTINGS" });
+        setStatus(response?.applied
+          ? "Gespeichert und auf der aktuellen chess.com-Seite angewendet."
+          : "Gespeichert. Lade die chess.com-Seite neu, um die Änderungen anzuwenden.");
+      } else {
+        setStatus("Gespeichert. Öffne eine chess.com-Partie, damit die Änderungen sichtbar werden.");
+      }
+    } catch (error) {
+      setStatus("Gespeichert. Lade die chess.com-Seite neu, um die Änderungen anzuwenden.");
+    }
   } catch (error) {
     setStatus("Speichern fehlgeschlagen. Bitte erneut versuchen.", true);
+  } finally {
+    saveButton.disabled = false;
   }
 });
 
 loadSettings()
-  .then(loadAvailableFlairs)
+  .then(() => loadPageData())
   .catch(() => setStatus("Einstellungen konnten nicht geladen werden.", true));

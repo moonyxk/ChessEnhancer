@@ -11,11 +11,12 @@
       <header class="header">
         <div class="brand-mark" aria-hidden="true">♞</div>
         <div>
-          <p class="eyebrow">PRIVATE ANSICHT</p>
-          <h1>ChessEnhancer</h1>
+          <p class="eyebrow">CHESS.COM</p>
+          <h1>Spieleranzeige</h1>
         </div>
       </header>
-      <p class="intro">Passe an, wie die beiden Spieler dir auf chess.com angezeigt werden.</p>
+      <p class="intro">Namen, Titel, Rating und Flair für beide Spieler anpassen.</p>
+      <button class="detect-button" id="detect-players" type="button">Spieler dieser Partie erkennen</button>
 
       <form id="player-form">
         <section class="player-card" aria-labelledby="player-one-heading">
@@ -24,7 +25,7 @@
             <h2 id="player-one-heading">Spieler 1</h2>
           </div>
           <label>
-            chess.com-Benutzername <span class="required">* zum Zuordnen</span>
+            chess.com-Benutzername <span class="required">Pflichtfeld</span>
             <input name="one-username" autocomplete="off" placeholder="z. B. Hikaru" required>
           </label>
           <div class="field-row">
@@ -47,7 +48,7 @@
               <span>Flair ausblenden</span>
             </label>
             <label class="flair-select-label">
-              Flair hinzufügen
+              Flair von chess.com auswählen
               <select name="one-flair">
                 <option value="">Kein zusätzliches Flair</option>
               </select>
@@ -61,7 +62,7 @@
             <h2 id="player-two-heading">Spieler 2</h2>
           </div>
           <label>
-            chess.com-Benutzername <span class="required">* zum Zuordnen</span>
+            chess.com-Benutzername <span class="required">Pflichtfeld</span>
             <input name="two-username" autocomplete="off" placeholder="z. B. MagnusCarlsen" required>
           </label>
           <div class="field-row">
@@ -84,7 +85,7 @@
               <span>Flair ausblenden</span>
             </label>
             <label class="flair-select-label">
-              Flair hinzufügen
+              Flair von chess.com auswählen
               <select name="two-flair">
                 <option value="">Kein zusätzliches Flair</option>
               </select>
@@ -97,7 +98,7 @@
           <button type="submit">Änderungen speichern</button>
         </div>
       </form>
-      <footer>Nur lokal in deinem Browser. chess.com wird nicht verändert.</footer>
+      <footer>Deine Einstellungen werden nur in diesem Browser gespeichert.</footer>
     </main>
     <script src="popup.js"></script>
   </body>

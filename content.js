@@ -1,11 +1,14 @@
 const STYLE_ID = "chess-enhancer-style";
-const BADGE_CLASS = "ce-added-flair";
-let currentSettings = { playerOne: {}, playerTwo: {} };
+const ADDED_FLAIR_CLASS = "ce-added-flair";
+const PLAYER_ROW_SELECTOR = ".player-row-component";
+const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
+
+let settings = { playerOne: {}, playerTwo: {} };
 let applyTimer;
-const originalTextValues = new WeakMap();
 
 function addStyles() {
   if (document.getElementById(STYLE_ID)) return;
+
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
@@ -16,227 +19,275 @@ function addStyles() {
   (document.head || document.documentElement).append(style);
 }
 
-function memberLinks(username) {
-  const escaped = CSS.escape(username.toLowerCase());
-  return [...document.querySelectorAll('a[href*="/member/"]')].filter((link) => {
-    try {
-      const path = new URL(link.href, location.origin).pathname.replace(/\/+$/, "");
-      const linkedUsername = decodeURIComponent(path.split("/").pop() || "");
-      return CSS.escape(linkedUsername.toLowerCase()) === escaped;
-    } catch {
-      return false;
-    }
-  });
+function normalizeUsername(username) {
+  return (username || "").trim().replace(/^@/, "").toLocaleLowerCase();
 }
 
-function playerContainer(link) {
-  let node = link;
-  for (let depth = 0; node && depth < 7; depth += 1, node = node.parentElement) {
-    if (node.matches("body, main")) break;
-    const className = typeof node.className === "string" ? node.className : "";
-    if (depth > 0 && /(player|user|profile|tagline)/i.test(className)) return node;
+function playerRows() {
+  return [...document.querySelectorAll(PLAYER_ROW_SELECTOR)];
+}
+
+function getRowUsernameElement(row) {
+  return row.querySelector(USERNAME_SELECTOR);
+}
+
+function getOriginalUsername(element) {
+  if (element.dataset.ceOriginalName === undefined) {
+    element.dataset.ceOriginalName = element.textContent.trim();
   }
-  return link.parentElement || link;
+  return element.dataset.ceOriginalName;
 }
 
-function replaceVisibleName(link, username, displayName) {
-  const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
-  while (walker.nextNode()) textNodes.push(walker.currentNode);
+function getVisiblePlayers() {
+  return playerRows()
+    .map((row) => {
+      const usernameElement = getRowUsernameElement(row);
+      return usernameElement ? getOriginalUsername(usernameElement) : "";
+    })
+    .filter(Boolean)
+    .filter((username, index, usernames) => usernames.indexOf(username) === index)
+    .slice(0, 2);
+}
 
-  for (const textNode of textNodes) {
-    const text = textNode.nodeValue || "";
-    const originalText = originalTextValues.get(textNode);
-    if (originalText !== undefined) {
-      const desiredText = displayName
-        ? originalText.replace(new RegExp(username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), displayName)
-        : originalText;
-      if (text !== desiredText) textNode.nodeValue = desiredText;
-      continue;
-    }
-    if (!displayName) continue;
-    const trimmed = text.trim();
-    if (trimmed.toLowerCase() === username.toLowerCase()) {
-      originalTextValues.set(textNode, text);
-      textNode.nodeValue = text.replace(trimmed, displayName);
-    } else if (trimmed.toLowerCase().includes(username.toLowerCase())) {
-      originalTextValues.set(textNode, text);
-      textNode.nodeValue = text.replace(new RegExp(username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), displayName);
-    }
+function updateName(usernameElement, settingsForPlayer) {
+  const originalName = getOriginalUsername(usernameElement);
+  const desiredName = settingsForPlayer.name?.trim() || originalName;
+  if (usernameElement.textContent.trim() !== desiredName) {
+    usernameElement.textContent = desiredName;
   }
 }
 
-function updateField(container, kind, value) {
-  const selectors = kind === "rating"
-    ? '[class*="rating" i]'
-    : '[class*="title" i], [class*="tagline" i]';
-  const elements = [...container.querySelectorAll(selectors)];
+function updateTitle(usernameElement, settingsForPlayer) {
+  const userBlock = usernameElement.closest(".cc-user-block-component");
+  if (!userBlock) return;
 
-  const target = elements.find((element) => {
-    const text = element.textContent?.trim() || "";
-    return text && text.length < 40 && !element.matches("a");
-  });
-  if (!target) return;
-  if (target.dataset.ceOriginal === undefined) target.dataset.ceOriginal = target.textContent.trim();
-  const desiredValue = value || target.dataset.ceOriginal;
-  if (target.textContent.trim() !== desiredValue) target.textContent = desiredValue;
+  let title = userBlock.querySelector(":scope > .ce-player-title");
+  const desiredTitle = settingsForPlayer.title?.trim() || "";
+
+  if (!desiredTitle) {
+    title?.remove();
+    return;
+  }
+
+  if (!title) {
+    title = document.createElement("span");
+    title.className = "ce-player-title";
+    title.dataset.chessEnhancer = "title";
+    usernameElement.insertAdjacentElement("beforebegin", title);
+  }
+
+  if (title.textContent !== desiredTitle) title.textContent = desiredTitle;
 }
 
-function updatePlayerRow(usernameElement, settings) {
-  const row = usernameElement.closest(".player-row-component, .player-row, [id^='player-']");
-  const container = row || usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement;
-  if (!container) return;
+function updateRating(row, usernameElement, settingsForPlayer) {
+  const hasCustomRating = settingsForPlayer.rating !== ""
+    && settingsForPlayer.rating !== undefined
+    && settingsForPlayer.rating !== null;
+  let rating = row.querySelector(".cc-user-rating-white, [class*='cc-user-rating-']");
 
-  if (usernameElement.dataset.ceOriginalName === undefined) {
-    usernameElement.dataset.ceOriginalName = usernameElement.textContent.trim();
-  }
-  const desiredName = settings.name || usernameElement.dataset.ceOriginalName;
-  if (usernameElement.textContent.trim() !== desiredName) usernameElement.textContent = desiredName;
-
-  const userBlock = usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement;
-  if (userBlock) {
-    let title = userBlock.querySelector(":scope > .ce-player-title");
-    if (settings.title) {
-      if (!title) {
-        title = document.createElement("span");
-        title.className = "ce-player-title";
-        usernameElement.insertAdjacentElement("beforebegin", title);
-      }
-      if (title.textContent !== settings.title) title.textContent = settings.title;
-    } else {
-      title?.remove();
-    }
-  }
-
-  let rating = container.querySelector(".cc-user-rating-white, [class*='user-rating']");
-  const hasCustomRating = settings.rating !== "" && settings.rating !== undefined && settings.rating !== null;
-  if (!rating && hasCustomRating && userBlock) {
+  if (!rating && hasCustomRating) {
     rating = document.createElement("div");
     rating.className = "cc-text-medium cc-user-rating-white ce-player-rating";
+    rating.dataset.chessEnhancer = "rating";
     usernameElement.insertAdjacentElement("afterend", rating);
   }
-  if (rating) {
-    if (rating.classList.contains("ce-player-rating")) {
-      if (!hasCustomRating) rating.remove();
-      else rating.textContent = `(${settings.rating})`;
+
+  if (!rating) return;
+
+  if (rating.dataset.chessEnhancer === "rating") {
+    if (!hasCustomRating) {
+      rating.remove();
     } else {
-      if (rating.dataset.ceOriginal === undefined) rating.dataset.ceOriginal = rating.textContent;
-      const originalText = rating.dataset.ceOriginal;
-      const desiredRating = hasCustomRating
-        ? /\d[\d,]*/.test(originalText)
-          ? originalText.replace(/\d[\d,]*/, String(settings.rating))
-          : `(${settings.rating})`
-        : originalText;
+      const desiredRating = `(${settingsForPlayer.rating})`;
       if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
     }
+    return;
   }
 
-  updateFlair(container, settings, usernameElement);
+  if (rating.dataset.ceOriginalRating === undefined) {
+    rating.dataset.ceOriginalRating = rating.textContent;
+  }
+  const originalRating = rating.dataset.ceOriginalRating;
+  const desiredRating = hasCustomRating
+    ? /\d[\d,]*/.test(originalRating)
+      ? originalRating.replace(/\d[\d,]*/, String(settingsForPlayer.rating))
+      : `(${settingsForPlayer.rating})`
+    : originalRating;
+
+  if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
 }
 
-function updateFlair(container, settings, insertionPoint) {
-  container.querySelectorAll(".ce-hidden-flair").forEach((element) => element.classList.remove("ce-hidden-flair"));
-  const addedFlairs = [...container.querySelectorAll(`.${BADGE_CLASS}`)];
+function updateFlair(row, usernameElement, settingsForPlayer) {
+  row.querySelectorAll(".ce-hidden-flair").forEach((element) => {
+    element.classList.remove("ce-hidden-flair");
+  });
 
-  if (settings.hideFlair) {
-    container.querySelectorAll('[class*="flair" i], [class*="badge" i]').forEach((element) => {
-      if (!element.classList.contains(BADGE_CLASS)) element.classList.add("ce-hidden-flair");
+  const flairElements = row.querySelectorAll(
+    '[class*="flair" i], [class*="badge" i], [data-test-element*="flair" i]'
+  );
+
+  if (settingsForPlayer.hideFlair) {
+    flairElements.forEach((element) => {
+      if (!element.classList.contains(ADDED_FLAIR_CLASS)) {
+        element.classList.add("ce-hidden-flair");
+      }
     });
   }
 
-  if (!settings.flair) {
-    addedFlairs.forEach((element) => element.remove());
+  const addedFlair = row.querySelector(`.${ADDED_FLAIR_CLASS}`);
+  const flair = settingsForPlayer.flair || "";
+  if (!flair) {
+    addedFlair?.remove();
     return;
   }
-  if (addedFlairs.length === 1 && addedFlairs[0].src === settings.flair) return;
-  addedFlairs.forEach((element) => element.remove());
 
-  const badge = document.createElement("img");
-  badge.className = BADGE_CLASS;
-  badge.src = settings.flair;
-  badge.alt = "ChessEnhancer Flair";
-  badge.title = "ChessEnhancer Flair";
-  if (insertionPoint?.parentElement) insertionPoint.insertAdjacentElement("afterend", badge);
-  else container.append(badge);
+  if (addedFlair?.getAttribute("src") === flair) return;
+  addedFlair?.remove();
+
+  const image = document.createElement("img");
+  image.className = ADDED_FLAIR_CLASS;
+  image.dataset.chessEnhancer = "flair";
+  image.src = flair;
+  image.alt = "Chess.com-Flair";
+  image.title = "Chess.com-Flair";
+  usernameElement.insertAdjacentElement("afterend", image);
 }
 
-function applyPlayer(settings) {
-  const username = settings.username?.trim();
-  if (!username) return;
-  const normalizedUsername = username.toLowerCase();
-  const taggedNames = [...document.querySelectorAll('[data-test-element="user-tagline-username"], .cc-user-username-component')]
-    .filter((element) => (element.dataset.ceOriginalName || element.textContent.trim()).toLowerCase() === normalizedUsername);
+function applyPlayer(settingsForPlayer = {}) {
+  const targetUsername = normalizeUsername(settingsForPlayer.username);
+  if (!targetUsername) return;
 
-  for (const usernameElement of taggedNames) {
-    updatePlayerRow(usernameElement, settings);
-  }
+  for (const row of playerRows()) {
+    const usernameElement = getRowUsernameElement(row);
+    if (!usernameElement || normalizeUsername(getOriginalUsername(usernameElement)) !== targetUsername) continue;
 
-  for (const link of memberLinks(username)) {
-    const container = playerContainer(link);
-    replaceVisibleName(link, username, settings.name || "");
-    updateField(container, "title", settings.title || "");
-    updateField(container, "rating", settings.rating === "" || settings.rating === undefined || settings.rating === null ? "" : String(settings.rating));
-    updateFlair(container, settings, link);
+    updateName(usernameElement, settingsForPlayer);
+    updateTitle(usernameElement, settingsForPlayer);
+    updateRating(row, usernameElement, settingsForPlayer);
+    updateFlair(row, usernameElement, settingsForPlayer);
   }
 }
 
 function applySettings() {
   addStyles();
-  applyPlayer(currentSettings.playerOne || {});
-  applyPlayer(currentSettings.playerTwo || {});
+  applyPlayer(settings.playerOne);
+  applyPlayer(settings.playerTwo);
 }
 
 function scheduleApply() {
   clearTimeout(applyTimer);
-  applyTimer = setTimeout(applySettings, 150);
+  applyTimer = setTimeout(applySettings, 100);
 }
 
-function availableFlairs() {
-  const playerRows = [...document.querySelectorAll(".player-row-component, .player-row")];
-  const candidates = playerRows.flatMap((row) => [
-    ...row.querySelectorAll('[class*="flair" i] img, [class*="badge" i] img, img[alt*="flair" i], img[title*="flair" i]')
-  ]);
-  const unique = new Map();
+function rowFlairs(row) {
+  const uniqueFlairs = new Map();
+  const selector = [
+    '[class*="flair" i] img',
+    '[class*="badge" i] img',
+    'img[alt]',
+    'img[title]'
+  ].join(", ");
 
-  for (const image of candidates) {
-    const src = image.currentSrc || image.src;
-    if (!src || !/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) continue;
-    const label = image.alt?.trim() || image.title?.trim() || "Chess.com Flair";
-    unique.set(src, { src, label: label.slice(0, 50) });
+  const images = new Set(row.querySelectorAll(selector));
+  const userBlock = row.querySelector(".cc-user-block-component");
+  if (userBlock) {
+    userBlock.querySelectorAll("img").forEach((image) => images.add(image));
   }
 
-  return [...unique.values()].slice(0, 50);
+  for (const image of images) {
+    if (image.closest(".cc-avatar-component, .player-row-avatar, .cc-country-flag-component, .captured-pieces")) continue;
+
+    const src = image.currentSrc || image.src;
+    if (!src || !/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) continue;
+
+    const label = image.alt?.trim() || image.title?.trim() || "Chess.com-Flair";
+    uniqueFlairs.set(src, { src, label: label.slice(0, 50) });
+  }
+
+  return [...uniqueFlairs.values()];
 }
 
-chrome.storage.local.get(["playerOne", "playerTwo"]).then((settings) => {
-  currentSettings = settings;
-  applySettings();
-});
+function getPageData() {
+  return playerRows()
+    .map((row) => {
+      const usernameElement = getRowUsernameElement(row);
+      if (!usernameElement) return null;
+
+      const username = getOriginalUsername(usernameElement);
+      return { username, flairs: rowFlairs(row) };
+    })
+    .filter((player) => player?.username)
+    .slice(0, 2);
+}
+
+function clearOldPlayer(oldPlayer) {
+  if (!oldPlayer?.username) return;
+  applyPlayer({ ...oldPlayer, name: "", title: "", rating: "", hideFlair: false, flair: "" });
+}
+
+chrome.storage.local.get(["playerOne", "playerTwo"])
+  .then((savedSettings) => {
+    settings = savedSettings;
+    applySettings();
+  })
+  .catch((error) => console.error("ChessEnhancer: Einstellungen konnten nicht geladen werden.", error));
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  if (changes.playerOne) {
-    const nextPlayer = changes.playerOne.newValue || {};
-    if (currentSettings.playerOne.username && currentSettings.playerOne.username.toLowerCase() !== (nextPlayer.username || "").toLowerCase()) {
-      applyPlayer({ ...currentSettings.playerOne, name: "", title: "", rating: "", hideFlair: false, flair: "" });
+
+  for (const key of ["playerOne", "playerTwo"]) {
+    if (!changes[key]) continue;
+
+    const previousPlayer = settings[key] || {};
+    const nextPlayer = changes[key].newValue || {};
+    if (normalizeUsername(previousPlayer.username) !== normalizeUsername(nextPlayer.username)) {
+      clearOldPlayer(previousPlayer);
     }
-    currentSettings.playerOne = nextPlayer;
+    settings[key] = nextPlayer;
   }
-  if (changes.playerTwo) {
-    const nextPlayer = changes.playerTwo.newValue || {};
-    if (currentSettings.playerTwo.username && currentSettings.playerTwo.username.toLowerCase() !== (nextPlayer.username || "").toLowerCase()) {
-      applyPlayer({ ...currentSettings.playerTwo, name: "", title: "", rating: "", hideFlair: false, flair: "" });
-    }
-    currentSettings.playerTwo = nextPlayer;
-  }
+
   scheduleApply();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === "GET_AVAILABLE_FLAIRS") {
-    sendResponse({ flairs: availableFlairs() });
+  if (message.type === "GET_PAGE_DATA") {
+    const startedAt = Date.now();
+    const respondWhenReady = () => {
+      const players = getPageData();
+      if (players.length || Date.now() - startedAt >= 3000) {
+        sendResponse({ players });
+        return;
+      }
+      setTimeout(respondWhenReady, 150);
+    };
+    respondWhenReady();
+    return true;
+  } else if (message.type === "GET_VISIBLE_PLAYERS") {
+    sendResponse({ players: getVisiblePlayers() });
+  } else if (message.type === "APPLY_SETTINGS") {
+    chrome.storage.local.get(["playerOne", "playerTwo"])
+      .then((savedSettings) => {
+        settings = savedSettings;
+        applySettings();
+        sendResponse({ applied: true });
+      })
+      .catch((error) => {
+        console.error("ChessEnhancer: Änderungen konnten nicht angewendet werden.", error);
+        sendResponse({ applied: false });
+      });
+    return true;
   }
 });
 
-const observer = new MutationObserver(scheduleApply);
+const observer = new MutationObserver((records) => {
+  const hasPlayerRowChanges = records.some((record) => {
+    if (record.target instanceof Element && record.target.closest(PLAYER_ROW_SELECTOR)) return true;
+    return [...record.addedNodes, ...record.removedNodes].some((node) => (
+      node instanceof Element
+      && (node.matches(PLAYER_ROW_SELECTOR) || node.querySelector(PLAYER_ROW_SELECTOR))
+    ));
+  });
+
+  if (hasPlayerRowChanges) scheduleApply();
+});
 observer.observe(document.documentElement, { childList: true, subtree: true });
