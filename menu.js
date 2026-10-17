@@ -34,6 +34,7 @@ const HIDE_ROWS = [
 const COUNTRY_CODES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
 const COUNTRY_LABELS = new Intl.DisplayNames(["de"], { type: "region" });
 const COUNTRY_OPTIONS = COUNTRY_CODES.split(" ").map((code) => [code.toLowerCase(), COUNTRY_LABELS.of(code) || code]);
+const TITLE_PRESETS = ["GM", "IM", "FM", "CM", "WGM", "WIM", "WFM", "WCM", "NM", "WNM"];
 
 const icon = (paths, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 const ICONS = {
@@ -426,7 +427,8 @@ const playerCard = (prefix, index, placeholder) => `
     <input type="hidden" name="${prefix}-username">
     <label class="field"><span>Anzeigename<em>nur für dich</em></span><input name="${prefix}-name" autocomplete="off" placeholder="${placeholder}"></label>
     <label class="switch-row"><span>Titel anzeigen<span>z. B. GM, IM oder WGM</span></span>${switchHtml(`name="${prefix}-showTitle"`, `Titel für Spieler ${index} anzeigen`)}</label>
-    <label class="field"><span>Eigener Titel</span><input name="${prefix}-title" autocomplete="off" placeholder="z. B. GM oder IM"></label>
+    <label class="field"><span>Vorgefertigter Titel</span><select name="${prefix}-titlePreset"><option value="custom">Eigener Titel …</option>${TITLE_PRESETS.map((title) => `<option value="${title}">${title}</option>`).join("")}</select></label>
+    <label class="field"><span>Eigener Titel</span><input name="${prefix}-title" autocomplete="off" placeholder="z. B. CM oder Ehrentitel"></label>
     <label class="field"><span>Elo überschreiben</span><input name="${prefix}-rating" autocomplete="off" inputmode="numeric" placeholder="Unverändert"></label>
     <label class="field"><span>Länderflagge</span><select name="${prefix}-country"><option value="">Unverändert</option>${COUNTRY_OPTIONS.map(([code, label]) => `<option value="${code}">${label}</option>`).join("")}</select></label>
     <button class="btn secondary block" type="button" data-flair-editor="${prefix}">Flair-Editor</button>
@@ -817,11 +819,12 @@ function setHint(message, isError = false) {
 }
 
 function readPlayer(prefix) {
+  const titlePreset = namesForm.elements.namedItem(`${prefix}-titlePreset`).value;
   const player = {
     username: namesForm.elements.namedItem(`${prefix}-username`).value.trim(),
     name: namesForm.elements.namedItem(`${prefix}-name`).value.trim(),
     showTitle: namesForm.elements.namedItem(`${prefix}-showTitle`).checked,
-    title: namesForm.elements.namedItem(`${prefix}-title`).value.trim(),
+    title: titlePreset === "custom" ? namesForm.elements.namedItem(`${prefix}-title`).value.trim() : titlePreset,
     rating: namesForm.elements.namedItem(`${prefix}-rating`).value.trim(),
     country: namesForm.elements.namedItem(`${prefix}-country`).value
   };
@@ -838,7 +841,16 @@ function populatePlayer(prefix, player = {}) {
   namesForm.elements.namedItem(`${prefix}-username`).value = player.username ?? "";
   namesForm.elements.namedItem(`${prefix}-name`).value = player.name ?? "";
   namesForm.elements.namedItem(`${prefix}-showTitle`).checked = player.showTitle !== false;
-  namesForm.elements.namedItem(`${prefix}-title`).value = player.title ?? "";
+  const titlePreset = namesForm.elements.namedItem(`${prefix}-titlePreset`);
+  const titleInput = namesForm.elements.namedItem(`${prefix}-title`);
+  if (TITLE_PRESETS.includes(player.title)) {
+    titlePreset.value = player.title;
+    titleInput.value = "";
+  } else {
+    titlePreset.value = "custom";
+    titleInput.value = player.title ?? "";
+  }
+  titleInput.disabled = titlePreset.value !== "custom";
   namesForm.elements.namedItem(`${prefix}-rating`).value = player.rating ?? "";
   namesForm.elements.namedItem(`${prefix}-country`).value = player.country ?? "";
   const flairList = namesForm.querySelector(`[data-flair-list="${prefix}"]`);
@@ -847,6 +859,16 @@ function populatePlayer(prefix, player = {}) {
   flairList.dataset.savedFlairs = JSON.stringify(Array.isArray(player.flairs) ? player.flairs : []);
   if (!namesForm.querySelector(`[data-flair-panel="${prefix}"]`).hidden) {
     renderFlairEditor(prefix, player.flairs ?? []);
+  }
+
+  for (const prefix of ["one", "two"]) {
+    const titlePreset = namesForm.elements.namedItem(`${prefix}-titlePreset`);
+    const titleInput = namesForm.elements.namedItem(`${prefix}-title`);
+    titlePreset.addEventListener("change", () => {
+      titleInput.disabled = titlePreset.value !== "custom";
+      if (titlePreset.value !== "custom") titleInput.value = "";
+      namesDirty = true;
+    });
   }
 }
 
@@ -907,7 +929,9 @@ function applyDetectedUsername(prefix, detectedUsername) {
   usernameField.value = detectedUsername;
   namesForm.elements.namedItem(`${prefix}-name`).value = "";
   namesForm.elements.namedItem(`${prefix}-showTitle`).checked = true;
+  namesForm.elements.namedItem(`${prefix}-titlePreset`).value = "custom";
   namesForm.elements.namedItem(`${prefix}-title`).value = "";
+  namesForm.elements.namedItem(`${prefix}-title`).disabled = false;
   namesForm.elements.namedItem(`${prefix}-rating`).value = "";
   namesForm.elements.namedItem(`${prefix}-country`).value = "";
   const flairList = namesForm.querySelector(`[data-flair-list="${prefix}"]`);

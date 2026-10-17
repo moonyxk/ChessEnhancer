@@ -318,7 +318,10 @@ function updateTitle(usernameElement, settingsForPlayer) {
 
   if (!title) {
     title = document.createElement("div");
-    title.className = "cc-user-title-component cc-text-x-large-bold";
+    const sizeClass = usernameElement.closest(PLAYER_ROW_SELECTOR)
+      ? "cc-text-x-small-bold"
+      : "cc-text-x-large-bold";
+    title.className = `cc-user-title-component ${sizeClass}`;
     title.dataset.ceTitleCreated = "true";
     usernameElement.before(title);
   } else if (title.dataset.ceTitleCreated !== "true" && title.dataset.ceOriginalTitle === undefined) {
