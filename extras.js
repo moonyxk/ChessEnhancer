@@ -31,6 +31,8 @@
 
   const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
   const BOARD_SELECTOR = "#board-single";
+  // Je nach Seite heißt das Brett anders (z. B. #board-play-computer, #board-analysis-board).
+  const boardElement = () => document.querySelector(BOARD_SELECTOR) || document.querySelector("wc-chess-board");
   const CLOCK_SELECTOR = ".clock-component";
   const REVIEW_BUTTON_SELECTOR = [
     '[data-cy="sidebar-game-review-button"]',
@@ -144,7 +146,9 @@
   const GAME_RESULTS = new Set(["1-0", "0-1", "1/2-1/2", "*"]);
 
   function myColor(state) {
-    const me = readContext()?.username.toLowerCase();
+    // Kontext-Skript (eingeloggte Nutzer) hat Vorrang; sonst gilt: unten sitzt immer man selbst.
+    // So funktionieren die Zeitfunktionen auch, wenn das Kontext-Skript keinen Nutzer mehr liefert.
+    const me = readContext()?.username.toLowerCase() || playerName("bottom").toLowerCase();
     if (!me) return null;
     if (state.white.toLowerCase() === me) return "white";
     if (state.black.toLowerCase() === me) return "black";
@@ -153,7 +157,13 @@
 
   function isMyLiveView(state) {
     const me = readContext()?.username.toLowerCase();
-    return Boolean(me && myColor(state) && playerName("bottom").toLowerCase() === me);
+    const bottom = playerName("bottom").toLowerCase();
+    if (!bottom) return false;
+    // Unten sitzt immer man selbst; stimmt der Name mit dem Kontext überein, ist es meine Partie.
+    // (Funktioniert auch, wenn die Partie-Header keine Namen enthalten.)
+    if (me) return bottom === me;
+    // Ohne Kontext-Skript: Partie gehört mir, wenn der untere Spieler in den Headern steht.
+    return Boolean(myColor(state));
   }
 
   function myResult(state) {
@@ -315,72 +325,108 @@
   /* ---------- Pfeile ---------- */
 
   const ARROW_COLORS = ["#a2d060", "#40c9c6", "#d46aff", "#f5a623", "#7c3aed"];
+  // Farben: .arrows/.arrow liegt je nach Brett-Variante im Dokument oder im Shadow-Root von
+  // wc-chess-board; Styles aus dem Dokument wirken nicht in Shadow-Roots (und umgekehrt).
+  // Daher: Farben sowohl ins Dokument (hier) als auch per syncArrowShadowStyles in Shadow-Roots.
+  const ARROWS_COLORS_CSS = ARROW_COLORS
+    .map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2 + 1}), .arrows .arrow:nth-child(10n + ${index * 2 + 2}) { fill: ${color} !important; stroke: ${color} !important; }`)
+    .join("\n");
   const ARROWS_CSS = `
-${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2 + 1}), .arrows .arrow:nth-child(10n + ${index * 2 + 2}) { fill: ${color} !important; stroke: ${color} !important; }`).join("\n")}
+${ARROWS_COLORS_CSS}
 .ce-arrow-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 9999px; color: #0e283d; background: #fff; font-size: 1.3rem; font-weight: 700; line-height: 1.2; pointer-events: none; }`;
   let arrowsContainer = null;
   let arrowsObserver = null;
   let arrowsBoard = null;
-  let arrowBoardPosition = null;
+  let arrowsAnchor = null;
+  let arrowAnchorPosition = null;
+
+  // .arrows sitzt im Shadow-Root des Bretts; ohne Shadow-DOM (Fallback) im Dokument.
+  function findArrowsContainer(board) {
+    return board?.shadowRoot?.querySelector(".arrows")
+      || document.querySelector("wc-chess-board")?.shadowRoot?.querySelector(".arrows")
+      || document.querySelector(".arrows");
+  }
+
+  function syncArrowShadowStyles() {
+    const wanted = settings.arrows && isGamePath();
+    for (const board of document.querySelectorAll("wc-chess-board")) {
+      const root = board.shadowRoot;
+      if (!root) continue;
+      let style = root.getElementById("ce-x-arrows-shadow");
+      if (!wanted) {
+        style?.remove();
+        continue;
+      }
+      if (!style) {
+        style = document.createElement("style");
+        style.id = "ce-x-arrows-shadow";
+        root.append(style);
+      }
+      if (style.textContent !== ARROWS_COLORS_CSS) style.textContent = ARROWS_COLORS_CSS;
+    }
+  }
 
   function clearArrowLabels() {
     document.querySelectorAll(".ce-arrow-label").forEach((label) => label.remove());
   }
 
-  function restoreArrowBoardPosition() {
-    if (!arrowBoardPosition) return;
-    const { board, value, priority } = arrowBoardPosition;
-    if (board.style.position === "relative") {
-      if (value) board.style.setProperty("position", value, priority);
-      else board.style.removeProperty("position");
+  function restoreArrowAnchorPosition() {
+    if (!arrowAnchorPosition) return;
+    const { element, value, priority } = arrowAnchorPosition;
+    if (element.style.position === "relative") {
+      if (value) element.style.setProperty("position", value, priority);
+      else element.style.removeProperty("position");
     }
-    arrowBoardPosition = null;
+    arrowAnchorPosition = null;
   }
 
   function labelArrows() {
     clearArrowLabels();
-    const board = document.querySelector(BOARD_SELECTOR);
-    if (!board || !arrowsContainer) {
-      restoreArrowBoardPosition();
-      arrowsBoard = null;
-      return;
+    restoreArrowAnchorPosition();
+    arrowsAnchor = null;
+    const board = boardElement();
+    if (!board || !arrowsContainer) return;
+    // Kinder von wc-chess-board ohne <slot> würden nicht gerendert:
+    // Bei Shadow-DOM werden die Labels im Licht-DOM daneben (im Elternelement) positioniert.
+    const anchor = board.shadowRoot ? board.parentElement : board;
+    if (!anchor) return;
+    if (getComputedStyle(anchor).position === "static") {
+      arrowAnchorPosition = {
+        element: anchor,
+        value: anchor.style.getPropertyValue("position"),
+        priority: anchor.style.getPropertyPriority("position")
+      };
+      anchor.style.setProperty("position", "relative", arrowAnchorPosition.priority);
     }
-    arrowsBoard = board;
-    if (getComputedStyle(board).position === "static") {
-      if (arrowBoardPosition?.board !== board) {
-        restoreArrowBoardPosition();
-        arrowBoardPosition = {
-          board,
-          value: board.style.getPropertyValue("position"),
-          priority: board.style.getPropertyPriority("position")
-        };
-      }
-      board.style.setProperty("position", "relative", arrowBoardPosition.priority);
-    } else {
-      restoreArrowBoardPosition();
-    }
-    const boardRect = board.getBoundingClientRect();
+    arrowsAnchor = anchor;
+    const anchorRect = anchor.getBoundingClientRect();
     [...arrowsContainer.children].forEach((arrow, index) => {
       const rect = arrow.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
       const label = document.createElement("div");
       label.className = "ce-arrow-label";
       label.textContent = String(index + 1);
-      label.style.left = `${rect.left - boardRect.left + rect.width / 2}px`;
-      label.style.top = `${rect.top - boardRect.top + rect.height / 2}px`;
-      board.append(label);
+      label.style.left = `${rect.left - anchorRect.left + rect.width / 2}px`;
+      label.style.top = `${rect.top - anchorRect.top + rect.height / 2}px`;
+      anchor.append(label);
     });
   }
 
   function arrowsTick() {
-    const container = settings.arrows && isGamePath() ? document.querySelector(".arrows") : null;
-    if (container === arrowsContainer) {
-      if (container && document.querySelector(BOARD_SELECTOR) !== arrowsBoard) labelArrows();
+    syncArrowShadowStyles();
+    const active = settings.arrows && isGamePath();
+    const board = active ? boardElement() : null;
+    const container = board ? findArrowsContainer(board) : null;
+    if (container === arrowsContainer && board === arrowsBoard) {
+      if (container && arrowsAnchor && !arrowsAnchor.isConnected) labelArrows();
       return;
     }
     arrowsObserver?.disconnect();
     clearArrowLabels();
-    restoreArrowBoardPosition();
+    restoreArrowAnchorPosition();
+    arrowsAnchor = null;
     arrowsContainer = container;
+    arrowsBoard = board;
     if (!container) return;
     arrowsObserver ||= new MutationObserver(labelArrows);
     arrowsObserver.observe(container, { childList: true, subtree: true, attributes: true });
@@ -397,14 +443,14 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
 .ce-tw-blink { animation: ce-blink 0.25s infinite; }`;
 
   function clearTimeWarning() {
-    const board = document.querySelector(BOARD_SELECTOR);
+    const board = boardElement();
     if (!board) return;
     board.classList.remove("ce-tw", "ce-tw-blink");
     board.style.removeProperty("--ce-tw-color");
   }
 
   function timeWarningTick() {
-    const board = document.querySelector(BOARD_SELECTOR);
+    const board = boardElement();
     const live = settings.timeWarning && isGamePath() && board && gameState.hasGame && !gameState.isGameOver && isMyLiveView(gameState);
     if (!live) {
       clearTimeWarning();

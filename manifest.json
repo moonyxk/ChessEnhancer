@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChessEnhancer",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "description": "Passe Anzeigenamen, Titel, Elo, Flaggen, Flair, ZEN, Tier und dein tägliches Spiellimit in deiner chess.com-Ansicht an.",
   "icons": {
     "16": "icons/icon-16.png",
