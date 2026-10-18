@@ -8,6 +8,19 @@ const SIDEBAR_MOUNT_SELECTOR = "#favorited-tabs, .sidebar-pinned-tabs-wrapper";
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_LIMIT_DEFAULT = 3;
 const DEFAULT_NOTE = "Nur in deiner Ansicht · lokal in diesem Browser gespeichert";
+const EXTRAS_DEFAULTS = {
+  lifetimeScore: false,
+  arrows: false,
+  timeWarning: false,
+  timeWarningFullGame: false,
+  timeWarningBeep: false,
+  lichessReview: false,
+  hideClutter: false,
+  friendsScore: false,
+  quickButtons: false,
+  sessionMode: false
+};
+const TOGGLE_MENU_EVENT = "chess-enhancer-toggle-menu";
 const ZEN_SCOPE_FIELDS = ["name", "rating", "avatar", "flag", "title", "flair", "captured"];
 const ZEN_DEFAULTS = {
   enabled: true,
@@ -45,6 +58,8 @@ const ICONS = {
   zen: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.4M6.5 7.6A12.6 12.6 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.8-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   tier: '<path d="M6 17l6-6 6 6"/><path d="M6 11l6-6 6 6"/>',
   limit: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/>',
+  game: '<path d="M4 20h16M8 20c0-3 1-5 1-7a3 3 0 1 1 6 0c0 2 1 4 1 7"/><path d="M12 5.5V3M10.5 4h3"/>',
+  comfort: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
   detect: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="2.5"/>',
   minus: '<path d="M6 12h12"/>',
@@ -102,7 +117,7 @@ h2, h3, p { margin: 0; }
   right: 0;
   bottom: 0;
   display: flex;
-  width: min(392px, 100vw);
+  width: min(440px, 100vw);
   flex-direction: column;
   border-left: 1px solid var(--line);
   background: var(--bg);
@@ -151,18 +166,20 @@ h2, h3, p { margin: 0; }
 
 .tabs {
   display: flex;
+  overflow-x: auto;
   padding: 0 10px;
   border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
 }
 .tab {
   display: inline-flex;
   height: 42px;
-  flex: 1;
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
   gap: 6px;
   margin-bottom: -1px;
-  padding: 0 4px;
+  padding: 0 9px;
   border: 0;
   border-bottom: 2px solid transparent;
   color: var(--muted);
@@ -318,6 +335,8 @@ details.more p { margin-top: 6px; }
   min-height: 44px;
   padding: 7px 0 0;
 }
+.switch-row + .switch-row { border-top: 1px solid var(--line); margin-top: 7px; }
+.switch-row.sub { padding-left: 14px; }
 .switch-row span span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 .switch-row > span { font-weight: 600; }
 
@@ -421,6 +440,7 @@ details.more p { margin-top: 6px; }
 const switchHtml = (attrs, label) => `<span class="switch"><input type="checkbox" role="switch" ${attrs} aria-label="${label}"><span class="track" aria-hidden="true"></span></span>`;
 const segHtml = (name, label) => `<div class="seg" role="radiogroup" aria-label="${label}">${SCOPE_OPTIONS.map(([value, text]) => `<label><input type="radio" name="${name}" value="${value}"><span>${text}</span></label>`).join("")}</div>`;
 const scopeRow = (name, label) => `<div class="scope"><span class="scope-label">${label}</span>${segHtml(name, label)}</div>`;
+const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
 const playerCard = (prefix, index, placeholder) => `
   <section class="card player" aria-label="Spieler ${index}">
     <h3 class="card-title">Spieler ${index}</h3>
@@ -452,6 +472,8 @@ const TEMPLATE = `
       <button class="tab" id="tab-overview" type="button" role="tab" aria-controls="panel-overview" data-tab="overview">${icon(ICONS.overview, 16)}Übersicht</button>
       <button class="tab" id="tab-names" type="button" role="tab" aria-controls="panel-names" data-tab="names">${icon(ICONS.names, 16)}User</button>
       <button class="tab" id="tab-zen" type="button" role="tab" aria-controls="panel-zen" data-tab="zen">${icon(ICONS.zen, 16)}ZEN</button>
+      <button class="tab" id="tab-game" type="button" role="tab" aria-controls="panel-game" data-tab="game">${icon(ICONS.game, 16)}Partie</button>
+      <button class="tab" id="tab-comfort" type="button" role="tab" aria-controls="panel-comfort" data-tab="comfort">${icon(ICONS.comfort, 16)}Komfort</button>
       <button class="tab" id="tab-limit" type="button" role="tab" aria-controls="panel-limit" data-tab="limit">${icon(ICONS.limit, 16)}Limit</button>
     </nav>
 
@@ -532,10 +554,56 @@ const TEMPLATE = `
             <button class="btn secondary block" id="zen-preset" type="button">Alles beim Gegner verbergen</button>
           </div>
         </form>
+        <section class="card" style="margin-top: 12px">
+          <h3 class="card-title">Ablenkungen</h3>
+          ${extraRow("hideClutter", "Seite aufräumen", "Blendet Werbung, Coach-Sprechblasen und Upgrade-Hinweise nach Partien aus.")}
+        </section>
+      </section>
+
+      <section class="panel" id="panel-game" role="tabpanel" aria-labelledby="tab-game" data-panel="game" hidden>
+        <p class="lead">Zusätze für laufende Partien. Änderungen gelten sofort auf der Partie-Seite.</p>
+        <div class="stack">
+          <section class="card">
+            <h3 class="card-title">Gegner</h3>
+            ${extraRow("lifetimeScore", "Lifetime Score", "Zeigt deine Gesamtbilanz gegen den Gegner (Siege / Remis / Niederlagen). Ein Klick öffnet das Archiv.")}
+          </section>
+          <section class="card">
+            <h3 class="card-title">Brett</h3>
+            ${extraRow("arrows", "Farbige, nummerierte Pfeile", "Gezeichnete Pfeile wechseln paarweise die Farbe und zeigen ihre Reihenfolge.")}
+          </section>
+          <section class="card">
+            <h3 class="card-title">Zeit</h3>
+            ${extraRow("timeWarning", "Visuelle Zeitwarnung", "Unter 10 Sekunden blinkt der Brettrand rot, danach bleibt er rot (Rückstand) oder grün (Vorsprung).")}
+            ${extraRow("timeWarningFullGame", "Für die ganze Partie", "Zeigt den Zeitvergleich dauerhaft statt erst unter 10 Sekunden.", true)}
+            ${extraRow("timeWarningBeep", "Lauter Low-Time-Alarm", "Ersetzt den 10-Sekunden-Ton durch einen lauteren Alarm.")}
+          </section>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
+        <p class="lead">Kleine Helfer rund um Partien und Seiten von chess.com.</p>
+        <div class="stack">
+          <section class="card">
+            <h3 class="card-title">Schnellzugriff</h3>
+            ${extraRow("quickButtons", "Quick-Buttons", "Dezente Buttons oben rechts für Menü, Session-Modus und Picture-in-Picture (Partie in einem Mini-Fenster).")}
+          </section>
+          <section class="card">
+            <h3 class="card-title">Analyse</h3>
+            ${extraRow("lichessReview", "Lichess-Review-Button", "Fügt unter „Game Review“ einen Button hinzu, der die Partie bei Lichess importiert und dort öffnet. Dabei wird das PGN der Partie an lichess.org gesendet.")}
+          </section>
+          <section class="card">
+            <h3 class="card-title">Freunde</h3>
+            ${extraRow("friendsScore", "Eigene Wertung in Top Friends", "Fügt deine Wertung in die „Top Friends“-Ranglisten der Freunde-Seite ein.")}
+          </section>
+        </div>
       </section>
 
       <section class="panel has-actions" id="panel-limit" role="tabpanel" aria-labelledby="tab-limit" data-panel="limit" hidden>
         <p class="lead">ChessEnhancer zählt Klicks auf „Neue Partie“ und blockiert weitere Startmöglichkeiten, sobald das Limit erreicht ist.</p>
+        <section class="card" style="margin-bottom: 12px">
+          <h3 class="card-title">Session-Modus</h3>
+          ${extraRow("sessionMode", "Session-Modus", "Spielt automatisch eine festgelegte Anzahl Partien, Minuten oder bis zu einer Niederlage und zeigt danach eine Auswertung (Panel unten rechts auf der Partie-Seite).")}
+        </section>
         <form id="limit-form" class="stack" novalidate>
           <section class="card">
             <h3 class="card-title">Partien heute</h3>
@@ -1003,10 +1071,38 @@ namesForm.addEventListener("submit", async (event) => {
   }
 });
 
+/* ---------- Zusatzfunktionen (extras.js) ---------- */
+
+const extraInputs = $$("[data-extra]");
+let extrasState = { ...EXTRAS_DEFAULTS };
+
+function renderExtras(extras) {
+  extrasState = { ...EXTRAS_DEFAULTS, ...extras };
+  for (const input of extraInputs) input.checked = Boolean(extrasState[input.dataset.extra]);
+  const fullGame = shadow.querySelector('[data-extra="timeWarningFullGame"]');
+  fullGame.disabled = !extrasState.timeWarning;
+}
+
+for (const input of extraInputs) {
+  input.addEventListener("change", async () => {
+    const key = input.dataset.extra;
+    try {
+      const saved = await chrome.storage.local.get("extras");
+      await chrome.storage.local.set({ extras: { ...EXTRAS_DEFAULTS, ...saved.extras, [key]: input.checked } });
+      renderExtras({ ...extrasState, [key]: input.checked });
+      notify(input.checked ? "Funktion aktiviert." : "Funktion ausgeschaltet.");
+    } catch (error) {
+      input.checked = !input.checked;
+      notify("Einstellung konnte nicht gespeichert werden.", true);
+    }
+  });
+}
+
 /* ---------- Laden und Synchronisieren ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
-  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier", "flairCatalog", ...DAILY_LIMIT_KEYS]);
+  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS]);
+  renderExtras(saved.extras);
   cachedFlairCatalog = Array.isArray(saved.flairCatalog) ? saved.flairCatalog : [];
   if (includeNames && !namesDirty) {
     populatePlayer("one", saved.playerOne);
@@ -1020,7 +1116,7 @@ async function loadAll({ includeNames = true } = {}) {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", ...DAILY_LIMIT_KEYS];
+  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS];
   if (relevant.some((key) => changes[key])) loadAll().catch(() => {});
 });
 
@@ -1105,6 +1201,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   toggle();
   sendResponse({ open: isOpen });
 });
+document.addEventListener(TOGGLE_MENU_EVENT, toggle);
 
 selectTab("overview");
 drawer.inert = true;

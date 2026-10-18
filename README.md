@@ -1,6 +1,6 @@
 # ChessEnhancer
 
-Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Im Bereich **User** können Anzeigenamen, Titel, Elo, Länderflagge und Flair für beide Spieler geändert werden; außerdem lassen sich der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen. Alle Anpassungen gelten nur in der eigenen Browseransicht. Bedient wird alles über ein **Menü direkt auf chess.com**: In der linken Sidebar gibt es den Eintrag **Enhancer**, der ein Panel am rechten Rand öffnet (Bereiche **Übersicht**, **User**, **ZEN** und **Limit**). In der **Übersicht** lassen sich ZEN, Tier/Rang und Spiellimit direkt ein- und ausschalten. Es werden keine Daten an chess.com zurückgeschrieben.
+Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Im Bereich **User** können Anzeigenamen, Titel, Elo, Länderflagge und Flair für beide Spieler geändert werden; außerdem lassen sich der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen und ein tägliches **Spiellimit** festlegen. Alle Anpassungen gelten nur in der eigenen Browseransicht. Bedient wird alles über ein **Menü direkt auf chess.com**: In der linken Sidebar gibt es den Eintrag **Enhancer**, der ein Panel am rechten Rand öffnet (Bereiche **Übersicht**, **User**, **ZEN**, **Partie**, **Komfort** und **Limit**). In der **Übersicht** lassen sich ZEN, Tier/Rang und Spiellimit direkt ein- und ausschalten. Es werden keine Daten an chess.com zurückgeschrieben.
 
 ## Lokal installieren
 
@@ -41,6 +41,17 @@ Zusätzlich werden Wertungsänderungen (neue Wertung nach der Partie, Plus/Minus
 ## Tägliches Spiellimit
 
 Im Bereich **Limit** siehst du, wie viele Partien heute bereits gestartet wurden, und kannst ein Limit ab **0** festlegen (Standard: **3**, ohne festgelegte Höchstgrenze). Über **Spiellimit aktiv** kannst du die Begrenzung jederzeit ein- oder ausschalten; ausgeschaltet zählt ChessEnhancer weiter, blockiert aber keine Partien. ChessEnhancer zählt Klicks auf erkannte Startmöglichkeiten für neue Partien, Rematches und Schnellpartien. Nach Erreichen des aktiven Limits werden erkannte Startbuttons deaktiviert und Schnellspiel-Links ausgeblendet; der Zähler wird anhand des lokalen Browserdatums täglich zurückgesetzt. Zähler und Limit bleiben ausschließlich in `chrome.storage.local` auf diesem Browser. Gezählt wird der Klick auf eine Startmöglichkeit, nicht die Bestätigung, dass chess.com die Partie tatsächlich geladen hat.
+
+## Zusatzfunktionen (Bereiche Partie und Komfort)
+
+Alle Schalter sind standardmäßig **aus** und werden in `chrome.storage.local` unter `extras` gespeichert.
+
+- **Partie:** Lifetime-Score gegen den Gegner, farbige und nummerierte Pfeile, Zeitwarnung (Blinken, optional ganze Partie, lauter Alarm per WebAudio).
+- **Komfort:** Quick-Buttons (Menü, Session, Picture-in-Picture), Review auf Lichess, Score auf der Freundesseite.
+- **ZEN → Ablenkungen:** Störende Elemente ausblenden.
+- **Limit → Session-Modus:** Ziel in Partien oder Minuten mit Auswertung.
+
+Hinweis: **Review auf Lichess** sendet das PGN der Partie nur bei Klick auf den Button an `lichess.org` (Host-Berechtigung `https://lichess.org/api/import`). Lifetime-Score und Freundes-Score fragen chess.com-Endpunkte ab. `main.js` läuft in der Seitenwelt und liest nur Spielstand, PGN und den Low-Time-Sound.
 
 ## Erkennung der Spieleranzeige
 
