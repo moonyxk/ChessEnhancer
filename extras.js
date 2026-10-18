@@ -515,6 +515,7 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
 
   let friendsStats = null;
   let friendsLoading = false;
+  let friendsFailedAt = 0;
 
   function removeFriendsRows() {
     document.querySelectorAll(".ce-my-score-row").forEach((row) => {
@@ -579,14 +580,17 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
     const context = readContext();
     if (!context || !document.querySelector(FRIENDS_ITEM_SELECTOR)) return;
     if (!friendsStats) {
-      if (friendsLoading) return;
+      // Nach einem Fehler 30 s warten, sonst würde der Tick alle 500 ms erneut anfragen.
+      if (friendsLoading || Date.now() - friendsFailedAt < 30000) return;
       friendsLoading = true;
       try {
         const data = await fetchJson(`/callback/member/stats/${encodeURIComponent(context.username.toLowerCase())}`);
         friendsStats = {};
         for (const entry of data.stats || []) if (entry.stats?.rating) friendsStats[entry.key] = entry.stats.rating;
+        friendsFailedAt = 0;
       } catch (error) {
         friendsStats = null;
+        friendsFailedAt = Date.now();
         return;
       } finally {
         friendsLoading = false;
@@ -707,9 +711,10 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
 
   const sessionFinished = () => session.stats.win + session.stats.draw + session.stats.lose;
 
-  function sessionGoalReached() {
+  // afterGame: erst nach dem Ende einer Partie prüfen, damit ein Minuten-Ziel keine laufende Partie abbricht.
+  function sessionGoalReached(afterGame = false) {
     if (sessionConfig.unit === "losses") return session.stats.lose >= sessionConfig.goal;
-    if (sessionConfig.unit === "minutes") return Date.now() - session.startedAt >= sessionConfig.goal * 60000;
+    if (sessionConfig.unit === "minutes") return afterGame && Date.now() - session.startedAt >= sessionConfig.goal * 60000;
     return sessionFinished() >= sessionConfig.goal;
   }
 
@@ -823,10 +828,14 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     renderSession();
   }
 
-  function clickWhenReady(selector) {
+  // Startet eine Partie per Klick. Erkennt content.js den Button nicht als Startmöglichkeit,
+  // wird die Partie über dessen Schnittstelle trotzdem fürs tägliche Spiellimit gezählt.
+  function clickGameStart(selector) {
     const element = document.querySelector(selector);
     if (!element) return false;
     element.click();
+    const api = window.__chessEnhancerApi;
+    if (api?.countGameStart && !api.isGameStartElement?.(element)) api.countGameStart();
     return true;
   }
 
@@ -837,10 +846,10 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       document.querySelector(NEW_GAME_TAB_SELECTOR)?.click();
       setTimeout(() => {
         if (session.phase !== "searching") return;
-        if (clickWhenReady(START_GAME_BUTTON_SELECTOR)) session.hasStartedFirst = true;
+        if (clickGameStart(START_GAME_BUTTON_SELECTOR)) session.hasStartedFirst = true;
         else sessionAbortSearch();
       }, 150);
-    } else if (!clickWhenReady(NEXT_GAME_BUTTON_SELECTOR)) {
+    } else if (!clickGameStart(NEXT_GAME_BUTTON_SELECTOR)) {
       sessionAbortSearch();
     }
     renderSession();
@@ -877,7 +886,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       stats.streak = result === "win" ? stats.streak + 1 : 0;
       stats.best = Math.max(stats.best, stats.streak);
     }
-    if (sessionGoalReached() && sessionFinished() > 0) {
+    if (sessionGoalReached(true) && sessionFinished() > 0) {
       setTimeout(sessionShowResult, 1500);
       session.phase = "between";
       session.paused = true;
@@ -922,7 +931,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   }
 
   function sessionStep() {
-    if (session.phase === "searching" && Date.now() - session.searchingSince > 30000) {
+    if (session.phase === "searching" && !session.paused && Date.now() - session.searchingSince > 30000) {
       sessionAbortSearch();
       return;
     }

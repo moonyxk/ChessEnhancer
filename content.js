@@ -77,7 +77,6 @@ let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {} };
 let applyTimer;
 let dailyGameState;
 let dailyGameWriteQueue = Promise.resolve();
-let dailyGamePendingStarts = 0;
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -97,7 +96,9 @@ async function loadDailyGameState() {
   const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
-  const gamesToday = dailyGamePendingStarts > 0 && dailyGameState?.date === today
+  // Es gilt der höchste bekannte Stand des Tages: So bleiben eigene, noch nicht geschriebene
+  // Starts und Starts aus anderen Tabs erhalten; ein Tageswechsel setzt zurück.
+  const gamesToday = dailyGameState?.date === today
     ? Math.max(storedGamesToday, dailyGameState.gamesToday)
     : storedGamesToday;
 
@@ -206,22 +207,22 @@ function blockDailyGameStart(event) {
     return;
   }
 
+  countDailyGameStart();
+}
+
+function countDailyGameStart() {
   if (dailyGameState) {
     dailyGameState.gamesToday += 1;
     applyDailyGameLimit();
   }
 
-  dailyGamePendingStarts += 1;
   dailyGameWriteQueue = dailyGameWriteQueue
     .then(recordDailyGameStart)
     .catch((error) => console.error("ChessEnhancer: Partie konnte nicht gezählt werden.", error))
     .finally(() => {
-      dailyGamePendingStarts -= 1;
-      if (dailyGamePendingStarts === 0) {
-        loadDailyGameState()
-          .then(applyDailyGameLimit)
-          .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
-      }
+      loadDailyGameState()
+        .then(applyDailyGameLimit)
+        .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
     });
 }
 
@@ -848,7 +849,8 @@ function clearOldPlayer(oldPlayer) {
 
 function loadSettings() {
   return chrome.storage.local.get([...STORAGE_KEYS, FLAIR_CATALOG_KEY]).then((savedSettings) => {
-    settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {}, flairCatalog: [], ...savedSettings };
+    // ZEN ist ohne gespeicherte Einstellung aus, damit Menü und Seite denselben Standard zeigen.
+    settings = { playerOne: {}, playerTwo: {}, zen: { enabled: false }, tier: {}, flairCatalog: [], ...savedSettings };
   });
 }
 
@@ -932,6 +934,12 @@ const observer = new MutationObserver((records) => {
 observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 scheduleFlairCatalogCapture();
 document.addEventListener("click", blockDailyGameStart, true);
-// Schmale Schnittstelle für menu.js (gleiche isolierte Welt)
-window.__chessEnhancerApi = { getPageData };
+// Schmale Schnittstelle für menu.js und extras.js (gleiche isolierte Welt).
+// isGameStartElement/countGameStart: Der Session-Modus startet Partien ohne echten Klick;
+// damit zählt das Spiellimit sie mit, ohne erkannte Klick-Starts doppelt zu zählen.
+window.__chessEnhancerApi = {
+  getPageData,
+  isGameStartElement: (element) => element instanceof Element && element.matches(DAILY_GAME_START_SELECTOR),
+  countGameStart: countDailyGameStart
+};
 })();

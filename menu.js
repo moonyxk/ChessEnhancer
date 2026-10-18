@@ -23,7 +23,7 @@ const EXTRAS_DEFAULTS = {
 const TOGGLE_MENU_EVENT = "chess-enhancer-toggle-menu";
 const ZEN_SCOPE_FIELDS = ["name", "rating", "avatar", "flag", "title", "flair", "captured"];
 const ZEN_DEFAULTS = {
-  enabled: true,
+  enabled: false,
   name: "opponent",
   nameOpponent: "Player1",
   nameOwn: "Player2",
@@ -1036,6 +1036,17 @@ async function detectPlayers() {
     }
     if (players[0]) applyDetectedUsername("one", players[0].username);
     if (players[1]) applyDetectedUsername("two", players[1].username);
+    // Flairs der erkannten Spieler in den Katalog übernehmen, sonst zeigt der Editor sie nicht an.
+    const known = new Set(cachedFlairCatalog.map((item) => item.src));
+    const found = players
+      .flatMap((player) => (Array.isArray(player.flairs) ? player.flairs : []))
+      .filter((item) => item && typeof item.src === "string" && !known.has(item.src))
+      .map((item) => ({ src: item.src, label: item.label || "Chess.com-Flair" }));
+    if (found.length) {
+      cachedFlairCatalog = [...cachedFlairCatalog, ...found]
+        .sort((a, b) => String(a.label).localeCompare(String(b.label)));
+      await chrome.storage.local.set({ flairCatalog: cachedFlairCatalog });
+    }
     setHint(players.length
       ? `${players.length} User erkannt. Passe die Anzeige an und speichere.`
       : "Keine Spieler gefunden. Öffne eine laufende oder beendete Partie.");
@@ -1108,7 +1119,8 @@ async function loadAll({ includeNames = true } = {}) {
     populatePlayer("one", saved.playerOne);
     populatePlayer("two", saved.playerTwo);
   }
-  if (!zenTimer) populateZen({ ...ZEN_DEFAULTS, ...saved.zen, ...(saved.zen ? {} : { enabled: false }) });
+  // Während einer Speicher-Verzögerung oder aktiver Eingabe im ZEN-Formular nicht überschreiben.
+  if (!zenTimer && !zenForm.contains(shadow.activeElement)) populateZen({ ...ZEN_DEFAULTS, ...saved.zen });
   quickTier.checked = Boolean(saved.tier?.enabled);
   const focusInLimit = shadow.activeElement === limitField;
   renderLimit(normalizeLimit(saved), { syncField: !focusInLimit });
