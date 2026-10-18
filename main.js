@@ -13,7 +13,7 @@
   let lastState = "";
   const patchedSounds = new WeakSet();
 
-  const post = (message) => window.postMessage({ source: FROM_MAIN, ...message }, "*");
+  const post = (message) => window.postMessage({ source: FROM_MAIN, ...message }, location.origin);
   const getGame = () => document.querySelector("wc-chess-board")?.game ?? null;
 
   function readState(game) {
@@ -43,6 +43,7 @@
     const sounds = game?.sounds?.getSoundsInstance?.();
     if (!sounds || patchedSounds.has(sounds)) return;
     const originalPlay = sounds.play;
+    if (typeof originalPlay !== "function") return;
     sounds.play = function (sound, ...rest) {
       if (lowTimeReplacement && sound === LOW_TIME_SOUND) {
         post({ type: "LOW_TIME" });
@@ -68,7 +69,9 @@
   }
 
   function currentPgn() {
-    return (getGame()?.getPGN?.() || "")
+    const pgn = getGame()?.getPGN?.();
+    if (typeof pgn !== "string") return "";
+    return pgn
       .replace(/\r\n?/g, "\n")
       .replace(/\{[^}]*\}/g, "")
       .replace(/[ \t]+\n/g, "\n")
@@ -77,11 +80,14 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window || event.data?.source !== TO_MAIN) return;
+    if (event.source !== window || event.origin !== location.origin || event.data?.source !== TO_MAIN) return;
     const { action } = event.data;
     if (action === "STATE_REQUEST") postState(true);
-    else if (action === "PGN_REQUEST") post({ type: "PGN", pgn: currentPgn(), id: event.data.id });
-    else if (action === "LOW_TIME_REPLACEMENT") lowTimeReplacement = Boolean(event.data.enabled);
+    else if (action === "PGN_REQUEST" && Number.isSafeInteger(event.data.id)) {
+      post({ type: "PGN", pgn: currentPgn(), id: event.data.id });
+    } else if (action === "LOW_TIME_REPLACEMENT" && typeof event.data.enabled === "boolean") {
+      lowTimeReplacement = event.data.enabled;
+    }
   });
 
   setInterval(bind, 750);

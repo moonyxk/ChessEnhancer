@@ -1117,7 +1117,9 @@ async function loadAll({ includeNames = true } = {}) {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS];
-  if (relevant.some((key) => changes[key])) loadAll().catch(() => {});
+  if (relevant.some((key) => changes[key])) {
+    loadAll().catch(() => notify("Einstellungen konnten nicht aktualisiert werden.", true));
+  }
 });
 
 /* ---------- Öffnen, Schließen, Auslöser ---------- */

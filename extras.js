@@ -140,7 +140,8 @@
   const pendingPgn = new Map();
   let pgnCounter = 0;
 
-  const postToMain = (message) => window.postMessage({ source: TO_MAIN, ...message }, "*");
+  const postToMain = (message) => window.postMessage({ source: TO_MAIN, ...message }, location.origin);
+  const GAME_RESULTS = new Set(["1-0", "0-1", "1/2-1/2", "*"]);
 
   function myColor(state) {
     const me = readContext()?.username.toLowerCase();
@@ -165,6 +166,15 @@
   }
 
   function handleGameState(next) {
+    if (!next || typeof next !== "object" || Array.isArray(next)) return;
+    next = {
+      hasGame: next.hasGame === true,
+      isGameOver: next.isGameOver === true,
+      result: GAME_RESULTS.has(next.result) ? next.result : "*",
+      moveCount: Number.isSafeInteger(next.moveCount) && next.moveCount >= 0 ? next.moveCount : 0,
+      white: typeof next.white === "string" ? next.white : "",
+      black: typeof next.black === "string" ? next.black : ""
+    };
     const previous = gameState;
     gameState = next;
     const ended = previous.hasGame && next.hasGame && !previous.isGameOver && next.isGameOver
@@ -176,12 +186,12 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window || event.data?.source !== FROM_MAIN) return;
+    if (event.source !== window || event.origin !== location.origin || event.data?.source !== FROM_MAIN) return;
     const { type } = event.data;
     if (type === "GAME_STATE") handleGameState(event.data.state ?? NO_GAME);
     else if (type === "LOW_TIME") onLowTime();
-    else if (type === "PGN") {
-      pendingPgn.get(event.data.id)?.(event.data.pgn || "");
+    else if (type === "PGN" && Number.isSafeInteger(event.data.id) && typeof event.data.pgn === "string") {
+      pendingPgn.get(event.data.id)?.(event.data.pgn);
       pendingPgn.delete(event.data.id);
     }
   });
@@ -466,17 +476,22 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
 .ce-lichess small { font-size: 0.8em; font-weight: 500; opacity: 0.8; }`;
 
   async function openInLichess(button) {
-    const original = button.innerHTML;
+    const originalDisabled = button.disabled;
     button.disabled = true;
-    const pgn = await requestPgn();
-    if (!pgn) {
-      toast("PGN der Partie konnte nicht gelesen werden.");
-    } else {
-      const reply = await chrome.runtime.sendMessage({ type: "IMPORT_LICHESS", pgn }).catch(() => null);
+    try {
+      const pgn = await requestPgn();
+      if (!pgn) {
+        toast("PGN der Partie konnte nicht gelesen werden.");
+        return;
+      }
+      const reply = await chrome.runtime.sendMessage({ type: "IMPORT_LICHESS", pgn });
       if (!reply?.ok) toast("Import zu Lichess fehlgeschlagen.");
+    } catch (error) {
+      console.error("ChessEnhancer: Lichess-Review konnte nicht gestartet werden.", error);
+      toast("Import zu Lichess fehlgeschlagen.");
+    } finally {
+      button.disabled = originalDisabled;
     }
-    button.innerHTML = original;
-    button.disabled = false;
   }
 
   function lichessTick() {
@@ -709,7 +724,10 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   }
 
   function saveSessionConfig() {
-    chrome.storage.local.set({ sessionConfig }).catch(() => {});
+    return chrome.storage.local.set({ sessionConfig }).catch((error) => {
+      console.error("ChessEnhancer: Session-Einstellungen konnten nicht gespeichert werden.", error);
+      toast("Session-Einstellungen konnten nicht gespeichert werden.");
+    });
   }
 
   function sessionPanel() {
@@ -753,19 +771,21 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
 
   function onSessionChange(event) {
     const field = event.target.dataset.field;
-    if (field === "goal") sessionConfig.goal = Math.max(1, Math.floor(Number(event.target.value)) || SESSION_DEFAULT.goal);
-    else if (field === "unit" && SESSION_UNITS.includes(event.target.value)) sessionConfig.unit = event.target.value;
+    if (field === "goal") {
+      const goal = Number(event.target.value);
+      sessionConfig.goal = Number.isSafeInteger(goal) && goal > 0 ? goal : SESSION_DEFAULT.goal;
+    } else if (field === "unit" && SESSION_UNITS.includes(event.target.value)) sessionConfig.unit = event.target.value;
     else return;
     saveSessionConfig();
   }
 
-  function onSessionClick(event) {
+  async function onSessionClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
     if (button.dataset.preset) {
       const [goal, unit] = button.dataset.preset.split(":");
       sessionConfig = { goal: Number(goal), unit };
-      saveSessionConfig();
+      await saveSessionConfig();
       const panel = document.getElementById("ce-x-session");
       delete panel.dataset.markup;
       renderSession();
@@ -773,8 +793,14 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     }
     const action = button.dataset.action;
     if (action === "start") sessionStart();
-    else if (action === "close") setExtra("sessionMode", false);
-    else if (action === "pause") {
+    else if (action === "close") {
+      try {
+        await setExtra("sessionMode", false);
+      } catch (error) {
+        console.error("ChessEnhancer: Session-Modus konnte nicht ausgeschaltet werden.", error);
+        toast("Session-Modus konnte nicht ausgeschaltet werden.");
+      }
+    } else if (action === "pause") {
       session.paused = !session.paused;
       renderSession();
     } else if (action === "end") {
@@ -926,9 +952,15 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     renderSession();
   }
 
-  function startSessionFromButton() {
-    if (!settings.sessionMode) setExtra("sessionMode", true);
-    else if (session.phase === "setup" || session.phase === "finished") sessionReset("setup");
+  async function startSessionFromButton() {
+    if (!settings.sessionMode) {
+      try {
+        await setExtra("sessionMode", true);
+      } catch (error) {
+        console.error("ChessEnhancer: Session-Modus konnte nicht aktiviert werden.", error);
+        toast("Session-Modus konnte nicht aktiviert werden.");
+      }
+    } else if (session.phase === "setup" || session.phase === "finished") sessionReset("setup");
     else toast("Es läuft bereits eine Session.");
   }
 
@@ -966,8 +998,8 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       for (const step of [arrowsTick, timeWarningTick, lichessTick, quickTick, sessionTick, syncLowTimeReplacement]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
-      lifetimeTick().catch(() => {});
-      friendsTick().catch(() => {});
+      lifetimeTick().catch((error) => console.warn("ChessEnhancer: Lifetime-Score konnte nicht aktualisiert werden.", error));
+      friendsTick().catch((error) => console.warn("ChessEnhancer: Freundeswertung konnte nicht aktualisiert werden.", error));
     } finally {
       ticking = false;
     }
@@ -977,13 +1009,15 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     settings = { ...EXTRAS_DEFAULTS, ...saved.extras };
     const config = saved.sessionConfig;
     sessionConfig = {
-      goal: Number.isInteger(config?.goal) && config.goal > 0 ? config.goal : SESSION_DEFAULT.goal,
+      goal: Number.isSafeInteger(config?.goal) && config.goal > 0 ? config.goal : SESSION_DEFAULT.goal,
       unit: SESSION_UNITS.includes(config?.unit) ? config.unit : SESSION_DEFAULT.unit
     };
     applySettings();
   }
 
-  chrome.storage.local.get(["extras", "sessionConfig"]).then(loadSettings).catch(() => {});
+  chrome.storage.local.get(["extras", "sessionConfig"]).then(loadSettings).catch((error) => {
+    console.error("ChessEnhancer: Zusatz-Einstellungen konnten nicht geladen werden.", error);
+  });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local" || !changes.extras) return;
     settings = { ...EXTRAS_DEFAULTS, ...changes.extras.newValue };
