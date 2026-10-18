@@ -597,6 +597,10 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       container?.remove();
       return;
     }
+    if (container && !container.querySelector('[data-quick="pip"]')) {
+      container.remove();
+      container = null;
+    }
     if (!container) {
       container = document.createElement("div");
       container.id = "ce-x-quick";
