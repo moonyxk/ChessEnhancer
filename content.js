@@ -354,6 +354,7 @@ function updateTitle(usernameElement, settingsForPlayer) {
 
   if (title.textContent !== desiredTitle) title.textContent = desiredTitle;
   // Der native Chess.com-Tooltip zeigt sonst den Originaltitel; stattdessen greift der eigene Tooltip.
+  title.removeAttribute("v-tooltip");
   title.removeAttribute("data-tooltip-id");
   if (title.dataset.ceCustomTitle !== desiredTitle) title.dataset.ceCustomTitle = desiredTitle;
 }
@@ -518,9 +519,26 @@ function setElementText(element, text) {
 }
 
 // mask: "zen" ersetzt die Elo durch „?“, "tier" durch die Stufe, "" stellt das Original wieder her.
-function setRatingMask(rating, mask, timeControl) {
-  if (!rating || rating.dataset.chessEnhancer === "rating") return;
+function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
+  if (!rating) return;
+  if (rating.dataset.chessEnhancer === "rating") {
+    if (mask === "zen") {
+      const currentRating = rating.textContent;
+      const desiredRating = /\d[\d,.]*/.test(currentRating)
+        ? currentRating.replace(/\d[\d,.]*/, "?")
+        : "(?)";
+      if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+      rating.dataset.ceRatingMask = mask;
+    } else {
+      delete rating.dataset.ceRatingMask;
+    }
+    return;
+  }
   if (!mask && !rating.dataset.ceRatingMask) return;
+  if (!mask && preserveDisplayed) {
+    delete rating.dataset.ceRatingMask;
+    return;
+  }
 
   const originalRating = getOriginalRating(rating);
   let desiredRating = originalRating;
@@ -539,8 +557,8 @@ function setRatingMask(rating, mask, timeControl) {
   else delete rating.dataset.ceRatingMask;
 }
 
-function updateRatingMask(row, mask) {
-  setRatingMask(row.querySelector(RATING_SELECTOR), mask, getTimeControl());
+function updateRatingMask(row, mask, preserveDisplayed = false) {
+  setRatingMask(row.querySelector(RATING_SELECTOR), mask, getTimeControl(), preserveDisplayed);
 }
 
 // Profil, Statistik und Spielarchiv: nur außerhalb der Spielerzeilen einer Partie
@@ -643,6 +661,7 @@ function applyRow(row, rows, zen, tierEnabled) {
 
   const customPlayer = findCustomPlayer(originalName);
   const isOwn = isOwnRow(row, rows);
+  if (customPlayer) updateRating(row, usernameElement, customPlayer);
 
   let zenName = "";
   if (zenAppliesTo(zen.name, isOwn)) {
@@ -654,7 +673,7 @@ function applyRow(row, rows, zen, tierEnabled) {
   if (hideRating) ratingMask = "zen";
   else if (tierEnabled && !hasCustomRating) ratingMask = "tier";
 
-  updateRatingMask(row, ratingMask);
+  updateRatingMask(row, ratingMask, Boolean(customPlayer));
   if (customPlayer || zenName || usernameElement.dataset.ceDisplayedName !== undefined) {
     updateName(usernameElement, customPlayer || {}, zenName);
   }
@@ -663,7 +682,6 @@ function applyRow(row, rows, zen, tierEnabled) {
     row.classList.toggle("ce-player-hide-title", !showTitle);
     updateTitle(usernameElement, customPlayer);
     updateCountryFlag(usernameElement, customPlayer);
-    if (!ratingMask) updateRating(row, usernameElement, customPlayer);
     updateFlair(row, usernameElement, customPlayer);
   } else {
     row.classList.remove("ce-player-hide-title");

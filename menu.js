@@ -929,16 +929,16 @@ function populatePlayer(prefix, player = {}) {
   if (!namesForm.querySelector(`[data-flair-panel="${prefix}"]`).hidden) {
     renderFlairEditor(prefix, player.flairs ?? []);
   }
+}
 
-  for (const prefix of ["one", "two"]) {
-    const titlePreset = namesForm.elements.namedItem(`${prefix}-titlePreset`);
-    const titleInput = namesForm.elements.namedItem(`${prefix}-title`);
-    titlePreset.addEventListener("change", () => {
-      titleInput.disabled = titlePreset.value !== "custom";
-      if (titlePreset.value !== "custom") titleInput.value = "";
-      namesDirty = true;
-    });
-  }
+for (const prefix of ["one", "two"]) {
+  const titlePreset = namesForm.elements.namedItem(`${prefix}-titlePreset`);
+  const titleInput = namesForm.elements.namedItem(`${prefix}-title`);
+  titlePreset.addEventListener("change", () => {
+    titleInput.disabled = titlePreset.value !== "custom";
+    if (titlePreset.value !== "custom") titleInput.value = "";
+    namesDirty = true;
+  });
 }
 
 function readSelectedFlairs(prefix) {

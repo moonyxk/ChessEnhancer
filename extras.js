@@ -310,16 +310,45 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
 .ce-arrow-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 9999px; color: #0e283d; background: #fff; font-size: 1.3rem; font-weight: 700; line-height: 1.2; pointer-events: none; }`;
   let arrowsContainer = null;
   let arrowsObserver = null;
+  let arrowsBoard = null;
+  let arrowBoardPosition = null;
 
   function clearArrowLabels() {
     document.querySelectorAll(".ce-arrow-label").forEach((label) => label.remove());
   }
 
+  function restoreArrowBoardPosition() {
+    if (!arrowBoardPosition) return;
+    const { board, value, priority } = arrowBoardPosition;
+    if (board.style.position === "relative") {
+      if (value) board.style.setProperty("position", value, priority);
+      else board.style.removeProperty("position");
+    }
+    arrowBoardPosition = null;
+  }
+
   function labelArrows() {
     clearArrowLabels();
     const board = document.querySelector(BOARD_SELECTOR);
-    if (!board || !arrowsContainer) return;
-    if (getComputedStyle(board).position === "static") board.style.position = "relative";
+    if (!board || !arrowsContainer) {
+      restoreArrowBoardPosition();
+      arrowsBoard = null;
+      return;
+    }
+    arrowsBoard = board;
+    if (getComputedStyle(board).position === "static") {
+      if (arrowBoardPosition?.board !== board) {
+        restoreArrowBoardPosition();
+        arrowBoardPosition = {
+          board,
+          value: board.style.getPropertyValue("position"),
+          priority: board.style.getPropertyPriority("position")
+        };
+      }
+      board.style.setProperty("position", "relative", arrowBoardPosition.priority);
+    } else {
+      restoreArrowBoardPosition();
+    }
     const boardRect = board.getBoundingClientRect();
     [...arrowsContainer.children].forEach((arrow, index) => {
       const rect = arrow.getBoundingClientRect();
@@ -334,26 +363,32 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
 
   function arrowsTick() {
     const container = settings.arrows && isGamePath() ? document.querySelector(".arrows") : null;
-    if (container === arrowsContainer) return;
+    if (container === arrowsContainer) {
+      if (container && document.querySelector(BOARD_SELECTOR) !== arrowsBoard) labelArrows();
+      return;
+    }
     arrowsObserver?.disconnect();
     clearArrowLabels();
+    restoreArrowBoardPosition();
     arrowsContainer = container;
     if (!container) return;
     arrowsObserver ||= new MutationObserver(labelArrows);
-    arrowsObserver.observe(container, { childList: true });
+    arrowsObserver.observe(container, { childList: true, subtree: true, attributes: true });
     labelArrows();
   }
+
+  window.addEventListener("resize", labelArrows);
 
   /* ---------- Zeitwarnung ---------- */
 
   const TIME_WARNING_CSS = `
 @keyframes ce-blink { 0%, 100% { outline-color: transparent; } 50% { outline-color: hsl(6 100% 50%); } }
 .ce-tw { --ce-tw-color: transparent; border-radius: 3px; outline: 5px solid var(--ce-tw-color); transition: outline-color 0.2s; }
-.ce-tw-blink { animation: ce-blink 0.25s 3; }`;
+.ce-tw-blink { animation: ce-blink 0.25s infinite; }`;
 
   function clearTimeWarning() {
     const board = document.querySelector(BOARD_SELECTOR);
-    if (!board || !board.classList.contains("ce-tw")) return;
+    if (!board) return;
     board.classList.remove("ce-tw", "ce-tw-blink");
     board.style.removeProperty("--ce-tw-color");
   }
@@ -467,7 +502,16 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
   let friendsLoading = false;
 
   function removeFriendsRows() {
-    document.querySelectorAll(".ce-my-score-row").forEach((row) => row.remove());
+    document.querySelectorAll(".ce-my-score-row").forEach((row) => {
+      const list = row.parentElement;
+      row.remove();
+      list?.querySelectorAll(FRIENDS_ITEM_SELECTOR).forEach((item) => {
+        const rank = item.querySelector(FRIENDS_RANK_SELECTOR);
+        if (rank?.dataset.ceOriginalRank === undefined) return;
+        rank.textContent = rank.dataset.ceOriginalRank;
+        delete rank.dataset.ceOriginalRank;
+      });
+    });
   }
 
   function insertFriendsRows(ratings, username) {
@@ -502,7 +546,12 @@ ${ARROW_COLORS.map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2
       else list.append(row);
       list.querySelectorAll(FRIENDS_ITEM_SELECTOR).forEach((item, index) => {
         const rank = item.querySelector(FRIENDS_RANK_SELECTOR);
-        if (rank) rank.textContent = `#${index + 1}`;
+        if (rank) {
+          if (!item.classList.contains("ce-my-score-row") && rank.dataset.ceOriginalRank === undefined) {
+            rank.dataset.ceOriginalRank = rank.textContent;
+          }
+          rank.textContent = `#${index + 1}`;
+        }
       });
     }
   }
