@@ -285,8 +285,16 @@ function addStyles() {
     .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
     .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component,
     .${TIER_ROOT_CLASS} .player-game-over-component .rating-score-change,
-    .${TIER_ROOT_CLASS} .overview-stats-item-change, .${TIER_ROOT_CLASS} .game-history-user-tagline-rating-diff,
+    .${TIER_ROOT_CLASS} .game-history-user-tagline-rating-diff,
     .${TIER_ROOT_CLASS} .type-header-block .delta-component, .${TIER_ROOT_CLASS} .stats-layout-inner .highcharts-container { display: none !important; }
+    .${TIER_ROOT_CLASS} .overview-stats-item-info .overview-stats-item-change {
+      display: inline-flex !important;
+      margin-inline-start: .5em;
+    }
+    .${TIER_ROOT_CLASS} .overview-stats-item-info .overview-stats-item-change-icon { display: none !important; }
+    .${TIER_ROOT_CLASS} .overview-stats-item-info .overview-stats-item-change-value::before { content: "("; }
+    .${TIER_ROOT_CLASS} .overview-stats-item-info .overview-stats-item-negative-change .overview-stats-item-change-value::before { content: "(-"; }
+    .${TIER_ROOT_CLASS} .overview-stats-item-info .overview-stats-item-change-value::after { content: ")"; }
     .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-iconSlot { display: none !important; }
     .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-text { flex: 1; text-align: center; }
     .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-numbers { justify-content: center; }
@@ -773,6 +781,27 @@ function overviewRankFits(rating, item, rankText, rank) {
     if (value) measurement.style.setProperty(property, value, "important");
   }
 
+  const changeValue = item.querySelector(".overview-stats-item-change-value");
+  const changeText = changeValue?.textContent.trim();
+  if (changeValue && changeText) {
+    const changeMeasurement = changeValue.cloneNode(false);
+    changeMeasurement.removeAttribute("id");
+    changeMeasurement.removeAttribute("style");
+    const isNegativeChange = Boolean(changeValue.closest(".overview-stats-item-negative-change"));
+    const changeMagnitude = changeText.replace(/^[+-]/, "");
+    changeMeasurement.textContent = `(${isNegativeChange ? "-" : ""}${changeMagnitude})`;
+    const changeStyle = getComputedStyle(changeValue);
+    for (const property of ["font", "letter-spacing", "word-spacing", "text-transform", "direction", "writing-mode"]) {
+      const value = changeStyle.getPropertyValue(property);
+      if (value) changeMeasurement.style.setProperty(property, value, "important");
+    }
+    changeMeasurement.style.setProperty("font-size", style.fontSize, "important");
+    const changeWrapper = changeValue.closest(".overview-stats-item-change");
+    const margin = changeWrapper && getComputedStyle(changeWrapper).marginInlineStart;
+    if (margin) changeMeasurement.style.setProperty("margin-inline-start", margin, "important");
+    measurement.append(changeMeasurement);
+  }
+
   (document.body || document.documentElement).append(measurement);
   const rankWidth = measurement.getBoundingClientRect().width;
   measurement.remove();
@@ -792,6 +821,37 @@ function observeOverviewItems(items) {
     overviewResizeObserver.observe(item);
     observedOverviewItems.add(item);
   }
+}
+
+function updateOverviewChangeFontSize(rating, enabled) {
+  const changeValue = rating.closest(OVERVIEW_ITEM_SELECTOR)?.querySelector(".overview-stats-item-change-value");
+  if (!changeValue) return;
+
+  if (enabled) {
+    if (changeValue.dataset.ceOriginalFontSize === undefined) {
+      changeValue.dataset.ceOriginalFontSize = changeValue.style.getPropertyValue("font-size");
+      changeValue.dataset.ceOriginalFontSizePriority = changeValue.style.getPropertyPriority("font-size");
+    }
+    const fontSize = getComputedStyle(rating).fontSize;
+    if (changeValue.style.getPropertyValue("font-size") !== fontSize
+      || changeValue.style.getPropertyPriority("font-size") !== "important") {
+      changeValue.style.setProperty("font-size", fontSize, "important");
+    }
+    return;
+  }
+
+  if (changeValue.dataset.ceOriginalFontSize === undefined) return;
+  if (changeValue.dataset.ceOriginalFontSize) {
+    changeValue.style.setProperty(
+      "font-size",
+      changeValue.dataset.ceOriginalFontSize,
+      changeValue.dataset.ceOriginalFontSizePriority
+    );
+  } else {
+    changeValue.style.removeProperty("font-size");
+  }
+  delete changeValue.dataset.ceOriginalFontSize;
+  delete changeValue.dataset.ceOriginalFontSizePriority;
 }
 
 // mask: "zen" replaces the rating with "?", "tier" with the rank (or Elo if the profile label does not fit), and "" restores the original.
@@ -879,7 +939,9 @@ function applyTierPages(enabled) {
   for (const item of document.querySelectorAll(OVERVIEW_ITEM_SELECTOR)) {
     const timeControl = timeControlFromLabel(item.querySelector(".overview-stats-item-name")?.textContent);
     const rating = item.querySelector(OVERVIEW_RATING_SELECTOR);
-    if (!timeControl || !rating) continue;
+    if (!rating) continue;
+    updateOverviewChangeFontSize(rating, enabled);
+    if (!timeControl) continue;
     setRatingMask(rating, mask, timeControl);
     if (enabled) overviewItems.push(item);
   }
