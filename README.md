@@ -91,9 +91,9 @@ In **Limit**, you can see how many games have been started today and set a limit
 All switches are off by default and are stored in `chrome.storage.local` under `extras`.
 
 - **Overview:** Lifetime score against your opponent.
-- **Comfort:** Quick buttons (menu, Session mode, Picture-in-Picture), Lichess review, and your rating on the Friends page.
+- **Comfort:** Lichess review and your rating on the Friends page.
 - **ZEN → Distractions:** Hide distracting elements.
-- **Limit → Session mode:** Set a goal in games or minutes and view a summary.
+- **Limit → Session mode:** Set a goal in games, minutes, or losses and view a summary.
 
 Note: **Lichess review** sends the game's PGN to `lichess.org` only when you click the button (host permission: `https://lichess.org/api/import`). Lifetime score and Friends score use Chess.com endpoints. `main.js` runs in the page world and reads only the game state and PGN.
 

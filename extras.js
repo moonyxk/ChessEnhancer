@@ -7,14 +7,12 @@
 
   const FROM_MAIN = "CHESS_ENHANCER_MAIN";
   const TO_MAIN = "CHESS_ENHANCER_ISOLATED";
-  const TOGGLE_MENU_EVENT = "chess-enhancer-toggle-menu";
 
   const EXTRAS_DEFAULTS = {
     lifetimeScore: false,
     lichessReview: false,
     hideClutter: false,
     friendsScore: false,
-    quickButtons: false,
     sessionMode: false,
     rankUpSound: false
   };
@@ -435,90 +433,6 @@
     insertFriendsRows(friendsStats, context.username);
   }
 
-  /* ---------- Quick buttons and Picture-in-Picture ---------- */
-
-  const QUICK_CSS = `
-#ce-x-quick { position: fixed; top: 0; right: 0; z-index: 10000; display: flex; flex-direction: column; gap: 10px; margin: 1.2rem; }
-#ce-x-quick button { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; border-radius: 50%; color: #fff; background: hsl(0 0% 100% / 20%); font-size: 20px; opacity: 0.15; cursor: pointer; transition: opacity 0.2s; }
-#ce-x-quick button[hidden] { display: none; }
-#ce-x-quick button:hover, #ce-x-quick button:focus-visible { opacity: 1; outline: 2px solid #a2d060; outline-offset: 2px; }`;
-  const PIP_CSS = `
-body { overflow-x: clip !important; padding-bottom: 0 !important; }
-.board-layout-nav, #board-layout-ad, .game-over-ad-container-component { display: none !important; }`;
-  let pipWindow = null;
-
-  async function togglePip() {
-    if (pipWindow && !pipWindow.closed) {
-      pipWindow.close();
-      return;
-    }
-    const api = window.documentPictureInPicture;
-    if (!api?.requestWindow) {
-      toast("Picture-in-Picture is not supported by this browser.");
-      return;
-    }
-    try {
-      pipWindow = await api.requestWindow({ width: 650, height: 940 });
-    } catch (error) {
-      toast("Could not start Picture-in-Picture.");
-      return;
-    }
-    chrome.runtime.sendMessage({ type: "PIP_STATE", open: true }).catch(() => {});
-    const style = pipWindow.document.createElement("style");
-    style.textContent = "html, body { margin: 0; height: 100%; overflow: hidden; background: #262421; } iframe { width: 100%; height: 100%; border: 0; }";
-    pipWindow.document.head.append(style);
-    const frame = pipWindow.document.createElement("iframe");
-    frame.allow = "autoplay; clipboard-read; clipboard-write";
-    frame.src = location.href;
-    frame.addEventListener("load", () => {
-      const pipStyle = document.createElement("style");
-      pipStyle.textContent = PIP_CSS;
-      frame.contentDocument?.head.append(pipStyle);
-    });
-    pipWindow.document.body.append(frame);
-    pipWindow.addEventListener("pagehide", () => {
-      pipWindow = null;
-      chrome.runtime.sendMessage({ type: "PIP_STATE", open: false }).catch(() => {});
-      // The game ran twice (in the window and iframe); reloading resynchronizes the page.
-      location.reload();
-    });
-  }
-
-  function quickButton(id, label, text, handler) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.quick = id;
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    button.textContent = text;
-    button.addEventListener("click", handler);
-    return button;
-  }
-
-  function quickTick() {
-    let container = document.getElementById("ce-x-quick");
-    if (!settings.quickButtons) {
-      container?.remove();
-      return;
-    }
-    if (container && !container.querySelector('[data-quick="pip"]')) {
-      container.remove();
-      container = null;
-    }
-    if (!container) {
-      container = document.createElement("div");
-      container.id = "ce-x-quick";
-      container.append(
-        quickButton("menu", "Open ChessEnhancer menu", "♞", () => document.dispatchEvent(new CustomEvent(TOGGLE_MENU_EVENT))),
-        quickButton("session", "Start Session mode", "⚡", startSessionFromButton),
-        quickButton("pip", "Picture-in-Picture", "⧉", togglePip)
-      );
-      document.body.append(container);
-    }
-    const pip = container.querySelector('[data-quick="pip"]');
-    pip.hidden = !isGamePath() || !window.documentPictureInPicture;
-  }
-
   /* ---------- Session mode ---------- */
 
   const SESSION_CSS = `
@@ -797,18 +711,6 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     renderSession();
   }
 
-  async function startSessionFromButton() {
-    if (!settings.sessionMode) {
-      try {
-        await setExtra("sessionMode", true);
-      } catch (error) {
-        console.error("ChessEnhancer: Could not enable Session mode.", error);
-        toast("Could not enable Session mode.");
-      }
-    } else if (session.phase === "setup" || session.phase === "finished") sessionReset("setup");
-    else toast("A session is already in progress.");
-  }
-
   /* ---------- Settings ---------- */
 
   async function setExtra(key, value) {
@@ -819,7 +721,6 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   const FEATURE_STYLES = {
     lifetimeScore: ["lifetime", LIFETIME_CSS],
     lichessReview: ["lichess", LICHESS_CSS],
-    quickButtons: ["quickstyle", QUICK_CSS],
     sessionMode: ["sessionstyle", SESSION_CSS],
     friendsScore: ["friends", ".ce-my-score-row { border-left: 3px solid #81b64c !important; background-color: rgb(129 182 76 / 15%) !important; }"],
     hideClutter: ["clutter", `.game-over-coach-speech-component, .game-over-ad-container-component, .game-over-ad-sidecar-component, .evaluation-upgrade, [data-cy="game-over-ad-container"], #board-layout-ad { display: none !important; }`]
@@ -837,7 +738,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     if (ticking) return;
     ticking = true;
     try {
-      for (const step of [lichessTick, quickTick, sessionTick]) {
+      for (const step of [lichessTick, sessionTick]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
       lifetimeTick().catch((error) => console.warn("ChessEnhancer: Could not update lifetime score.", error));

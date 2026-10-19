@@ -24,7 +24,6 @@ These features from **Chesscom Enhancer** are also available in ChessEnhancer:
 
 - Lifetime score against your opponent
 - Lichess review button
-- Quick buttons, including Picture-in-Picture
 - Session mode with goals for games, minutes, or losses
 - Show your rating on the Friends page
 

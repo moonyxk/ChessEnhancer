@@ -22,7 +22,7 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
-// Rank-up rendering, Lichess import, and Picture-in-Picture tab muting.
+// Rank-up rendering and Lichess import.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "LOAD_RANK_UP_PIXI") {
     if (!sender.tab?.id || !CHESS_URL.test(sender.url || "")) {
@@ -54,9 +54,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then((url) => sendResponse({ ok: true, url }))
       .catch(() => sendResponse({ ok: false }));
     return true;
-  }
-  if (message?.type === "PIP_STATE" && sender.tab?.id) {
-    chrome.tabs.update(sender.tab.id, { muted: Boolean(message.open) }).catch(() => {});
   }
   return false;
 });

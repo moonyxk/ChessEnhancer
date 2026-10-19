@@ -13,11 +13,9 @@ const EXTRAS_DEFAULTS = {
   lichessReview: false,
   hideClutter: false,
   friendsScore: false,
-  quickButtons: false,
   sessionMode: false,
   rankUpSound: false
 };
-const TOGGLE_MENU_EVENT = "chess-enhancer-toggle-menu";
 const ZEN_SCOPE_FIELDS = ["name", "rating", "avatar", "flag", "title", "flair", "captured"];
 const ZEN_DEFAULTS = {
   enabled: false,
@@ -571,10 +569,6 @@ const TEMPLATE = `
       <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
         <p class="lead">Handy features for chess.com games and pages.</p>
         <div class="stack">
-          <section class="card">
-            <h3 class="card-title">Quick access</h3>
-            ${extraRow("quickButtons", "Quick buttons", "Subtle buttons in the top-right for the menu, Session mode, and Picture-in-Picture (game in a mini window).")}
-          </section>
           <section class="card">
             <h3 class="card-title">Analysis</h3>
             ${extraRow("lichessReview", "Lichess review button", "Adds a button below “Game Review” to import and open the game on Lichess. The game's PGN is sent to lichess.org.")}
@@ -1209,7 +1203,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   toggle();
   sendResponse({ open: isOpen });
 });
-document.addEventListener(TOGGLE_MENU_EVENT, toggle);
 
 selectTab("overview");
 drawer.inert = true;
