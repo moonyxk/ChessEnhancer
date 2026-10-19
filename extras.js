@@ -1003,6 +1003,29 @@
       .catch((error) => console.warn("ChessEnhancer: Could not load stylesheet.", path, error));
   }
 
+  // Chess.com injects its own theme styles after load; keep ours last so they win on equal specificity.
+  const OWN_LOOK_STYLE_SELECTOR = 'style[id^="ce-x-look-"], style[id^="ce-x-coords-"]';
+  let lookReorderQueued = false;
+
+  function moveLookStylesLast() {
+    lookReorderQueued = false;
+    const head = document.head;
+    if (!head) return;
+    const own = [...head.querySelectorAll(`:scope > ${OWN_LOOK_STYLE_SELECTOR}`)];
+    if (!own.length) return;
+    const tail = [...head.children].slice(-own.length);
+    if (own.every((element) => tail.includes(element))) return;
+    head.append(...own);
+  }
+
+  function queueLookReorder() {
+    if (lookReorderQueued) return;
+    lookReorderQueued = true;
+    requestAnimationFrame(moveLookStylesLast);
+  }
+
+  new MutationObserver(queueLookReorder).observe(document.head || document.documentElement, { childList: true, subtree: !document.head });
+
   function applyLook() {
     for (const [kind, folder] of Object.entries(LOOK_FOLDERS)) {
       const choice = look[kind];
