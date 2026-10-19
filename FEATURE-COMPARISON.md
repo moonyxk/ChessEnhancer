@@ -4,15 +4,14 @@ ZEN and the related features for hiding or replacing names and ratings are exclu
 
 ## Not yet imported
 
-These features from **ChessHelper** are not yet available in ChessEnhancer:
-
-1. Customize themes, fonts, chess pieces, and boards
-6. Enlarge coordinates or show them on every square
+All features from **ChessHelper** that were on the list are now imported.
 
 ## Already imported
 
-From **ChessHelper**:
+From **ChessHelper** (assets copied for private use only; ChessHelper is CC BY-NC-ND 4.0, so do not publish this repository):
 
+- Themes, fonts, chess pieces, and boards (`assets/`)
+- Larger coordinates and coordinates on every square
 - Full-height board
 - Hide streams on the home page
 - Suppress the “About me” pop-up

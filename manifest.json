@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChessEnhancer",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "description": "Customize names, titles, ratings, flags, flairs, ZEN, tiers, rank-up animations, and daily game limits on chess.com.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -31,6 +31,7 @@
         "rank-icons.js",
         "rank-up.js",
         "content.js",
+        "look-catalog.js",
         "extras.js",
         "menu.js"
       ],
@@ -46,6 +47,12 @@
       ],
       "world": "MAIN",
       "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/*"],
+      "matches": ["https://www.chess.com/*", "https://chess.com/*"]
     }
   ],
   "action": {

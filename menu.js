@@ -19,6 +19,9 @@ const EXTRAS_DEFAULTS = {
   defaultCursor: false,
   reloadButton: false,
   autoReload: false,
+  coordsBigger: false,
+  coordsEach: false,
+  coordsFaded: false,
   fullHeightBoard: false,
   hideClutter: false,
   friendsScore: false,
@@ -444,6 +447,10 @@ details.more p { margin-top: 6px; }
 const switchHtml = (attrs, label) => `<span class="switch"><input type="checkbox" role="switch" ${attrs} aria-label="${label}"><span class="track" aria-hidden="true"></span></span>`;
 const segHtml = (name, label) => `<div class="seg" role="radiogroup" aria-label="${label}">${SCOPE_OPTIONS.map(([value, text]) => `<label><input type="radio" name="${name}" value="${value}"><span>${text}</span></label>`).join("")}</div>`;
 const scopeRow = (name, label) => `<div class="scope"><span class="scope-label">${label}</span>${segHtml(name, label)}</div>`;
+const LOOK_CATALOG = window.__chessEnhancerLookCatalog || {};
+const LOOK_FIELDS = [["theme", "Theme"], ["font", "Font"], ["pieces", "Pieces"], ["board", "Board"]];
+const lookLabel = (id) => id.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
+const lookSelect = (kind, label) => `<label class="field"><span>${label}</span><select data-look="${kind}"><option value="">Chess.com default</option>${(LOOK_CATALOG[kind] || []).map((id) => `<option value="${id}">${lookLabel(id)}</option>`).join("")}</select></label>`;
 const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
 const playerCard = (prefix, index, placeholder) => `
   <section class="card player" aria-label="Player ${index}">
@@ -578,6 +585,17 @@ const TEMPLATE = `
       <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
         <p class="lead">Handy features for chess.com games and pages.</p>
         <div class="stack">
+          <section class="card">
+            <h3 class="card-title">Look</h3>
+            <div class="fields">${LOOK_FIELDS.map(([kind, label]) => lookSelect(kind, label)).join("")}</div>
+            <p class="note">Bundled themes, fonts, piece sets, and boards. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
+          </section>
+          <section class="card">
+            <h3 class="card-title">Coordinates</h3>
+            ${extraRow("coordsBigger", "Larger coordinates", "Enlarges the rank and file labels.")}
+            ${extraRow("coordsEach", "Coordinates on every square", "Shows a coordinate such as e4 on each square.")}
+            ${extraRow("coordsFaded", "Fade square coordinates", "Makes the per-square coordinates less prominent.")}
+          </section>
           <section class="card">
             <h3 class="card-title">Page cleanup</h3>
             ${extraRow("hideStreams", "Hide streams on the home page", "Removes the stream player and streamer sections from the home page.")}
@@ -1128,11 +1146,36 @@ for (const input of extraInputs) {
   });
 }
 
+/* ---------- Look (look-catalog.js, extras.js) ---------- */
+
+const lookSelects = $$("[data-look]");
+
+function renderLook(look) {
+  for (const select of lookSelects) {
+    const value = look?.[select.dataset.look];
+    select.value = typeof value === "string" ? value : "";
+    if (select.value !== (value || "")) select.value = "";
+  }
+}
+
+for (const select of lookSelects) {
+  select.addEventListener("change", async () => {
+    try {
+      const saved = await chrome.storage.local.get("look");
+      await chrome.storage.local.set({ look: { ...saved.look, [select.dataset.look]: select.value } });
+      notify("Look updated.");
+    } catch (error) {
+      notify("Could not save setting.", true);
+    }
+  });
+}
+
 /* ---------- Loading and synchronization ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
-  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS]);
+  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier",   "flairCatalog", "extras", "look", ...DAILY_LIMIT_KEYS]);
   renderExtras(saved.extras);
+    renderLook(saved.look);
   cachedFlairCatalog = Array.isArray(saved.flairCatalog) ? saved.flairCatalog : [];
   if (includeNames && !namesDirty) {
     populatePlayer("one", saved.playerOne);
@@ -1147,7 +1190,7 @@ async function loadAll({ includeNames = true } = {}) {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS];
+  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", "look", ...DAILY_LIMIT_KEYS];
   if (relevant.some((key) => changes[key])) {
     loadAll().catch(() => notify("Could not update settings.", true));
   }

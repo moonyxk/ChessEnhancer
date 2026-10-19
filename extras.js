@@ -19,6 +19,9 @@
     defaultCursor: false,
     reloadButton: false,
     autoReload: false,
+    coordsBigger: false,
+    coordsEach: false,
+    coordsFaded: false,
     fullHeightBoard: false,
     hideClutter: false,
     friendsScore: false,
@@ -960,6 +963,89 @@
     resignTimer = setTimeout(disarmResign, RESIGN_CONFIRM_MS);
   }, true);
 
+  /* ---------- Look (themes, fonts, pieces, boards) and coordinates ---------- */
+
+  const LOOK_CATALOG = window.__chessEnhancerLookCatalog || {};
+  const LOOK_FOLDERS = { theme: "themes", font: "fonts", pieces: "pieces", board: "boards" };
+  const COORDINATE_CSS = { coordsBigger: "coor_bigger", coordsEach: "coor_each", coordsFaded: "coor_each__less" };
+  const BOARD_SELECTOR = "#board-single, #board, wc-chess-board";
+  const EXTENSION_URL_PLACEHOLDER = "chrome-extension://__MSG_@@extension_id__/";
+  const assetCssCache = new Map();
+  const assetCssWanted = new Map();
+  let look = {};
+
+  function loadAssetCss(path) {
+    if (!assetCssCache.has(path)) {
+      assetCssCache.set(path, fetch(chrome.runtime.getURL(path))
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.text();
+        })
+        .then((css) => css.split(EXTENSION_URL_PLACEHOLDER).join(chrome.runtime.getURL("")))
+        .catch((error) => {
+          assetCssCache.delete(path);
+          throw error;
+        }));
+    }
+    return assetCssCache.get(path);
+  }
+
+  // Shows the stylesheet at "path" under the style ID, or removes it when path is empty.
+  function applyAssetCss(id, path) {
+    if (assetCssWanted.get(id) === path) return;
+    assetCssWanted.set(id, path);
+    if (!path) {
+      setStyle(id, "");
+      return;
+    }
+    loadAssetCss(path)
+      .then((css) => { if (assetCssWanted.get(id) === path) setStyle(id, css); })
+      .catch((error) => console.warn("ChessEnhancer: Could not load stylesheet.", path, error));
+  }
+
+  function applyLook() {
+    for (const [kind, folder] of Object.entries(LOOK_FOLDERS)) {
+      const choice = look[kind];
+      const valid = typeof choice === "string" && LOOK_CATALOG[kind]?.includes(choice);
+      applyAssetCss(`look-${kind}`, valid ? `assets/graphs/${folder}/${choice}.css` : "");
+    }
+    for (const [key, file] of Object.entries(COORDINATE_CSS)) {
+      applyAssetCss(`coords-${key}`, settings[key] ? `assets/graphs/${file}.css` : "");
+    }
+  }
+
+  function createCoordinates(flipped) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", `coordinates_inj ${flipped ? "coordinates_inj__flipped" : "coordinates_inj__normal"}`);
+    svg.setAttribute("viewBox", "0 0 100 100");
+    for (let file = 0; file < 8; file++) {
+      const group = document.createElementNS(NS, "g");
+      // The empty first child on odd files keeps the alternating light/dark :nth-child colors.
+      if (file % 2) group.append(document.createElementNS(NS, "text"));
+      for (let row = 7; row >= 0; row--) {
+        const text = document.createElementNS(NS, "text");
+        text.setAttribute("transform", `matrix(1 0 0 1 ${8.1 + file * 12.4} ${11.5 + row * 12.4})`);
+        text.setAttribute("font-size", "3.4px");
+        text.textContent = flipped ? String.fromCharCode(104 - file) + (row + 1) : String.fromCharCode(97 + file) + (8 - row);
+        group.append(text);
+      }
+      svg.append(group);
+    }
+    return svg;
+  }
+
+  function coordinatesTick() {
+    const board = document.querySelector(BOARD_SELECTOR);
+    if (!board) return;
+    const injected = board.querySelector(":scope > .coordinates_inj");
+    if (settings.coordsEach && isGamePath()) {
+      if (!injected) board.append(createCoordinates(false), createCoordinates(true));
+    } else if (injected) {
+      board.querySelectorAll(":scope > .coordinates_inj").forEach((element) => element.remove());
+    }
+  }
+
   /* ---------- Home streams and reconnect ---------- */
 
   const STREAMS_CSS = `.tv-player-component, .layout-column-two .v5-section:has(a.v5-header-name[href*="/member"]), .layout-column-two .v5-section:has(a.v5-header-name[href*="/tv"]) { display: none !important; }`;
@@ -1040,6 +1126,7 @@
     setStyle("toast", TOAST_CSS);
     for (const [key, [id, css]] of Object.entries(FEATURE_STYLES)) setStyle(id, settings[key] ? css : "");
     if (!settings.resignConfirm) disarmResign();
+    applyLook();
     tick();
   }
 
@@ -1048,7 +1135,7 @@
     if (ticking) return;
     ticking = true;
     try {
-      for (const step of [lichessTick, sessionTick, streamsTick, reloadTick]) {
+      for (const step of [lichessTick, sessionTick, streamsTick, reloadTick, coordinatesTick]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
       lifetimeTick().catch((error) => console.warn("ChessEnhancer: Could not update lifetime score.", error));
@@ -1060,6 +1147,7 @@
 
   function loadSettings(saved) {
     settings = { ...EXTRAS_DEFAULTS, ...saved.extras };
+    look = saved.look && typeof saved.look === "object" ? saved.look : {};
     const config = saved.sessionConfig;
     sessionConfig = {
       goal: Number.isSafeInteger(config?.goal) && config.goal > 0 ? config.goal : SESSION_DEFAULT.goal,
@@ -1068,7 +1156,7 @@
     applySettings();
   }
 
-  chrome.storage.local.get(["extras", "sessionConfig"]).then(loadSettings).catch((error) => {
+  chrome.storage.local.get(["extras", "sessionConfig", "look"]).then(loadSettings).catch((error) => {
     console.error("ChessEnhancer: Could not load extra settings.", error);
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -1079,6 +1167,10 @@
       lifetime.failedAt = 0;
       lifetime.failedKey = "";
       renderLifetime();
+    }
+    if (changes.look) {
+      look = changes.look.newValue && typeof changes.look.newValue === "object" ? changes.look.newValue : {};
+      applySettings();
     }
     if (changes.extras) {
       settings = { ...EXTRAS_DEFAULTS, ...changes.extras.newValue };
