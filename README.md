@@ -27,6 +27,14 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 - **Hide everything for opponent**: applies all options to the opponent with one click.
 - Use **ZEN mode enabled** to turn all ZEN options on or off at once.
 
+## Comfort options
+
+The **Comfort** tab offers local page cleanup and convenience switches (all stored locally):
+
+- **Resign confirmation**: the Resign button turns red and asks “Really?” instead of the native popup; a second click resigns.
+- **Page cleanup**: hide streams on the home page, suppress the “About me” hover card, hide the game chat or only its “Do not start a game unless …” warning, and keep the normal cursor over pieces.
+- **Connection**: add a “Click to Reload” button to the “refresh the page” alert, or reload automatically (at most once every 30 seconds).
+
 ## Tier display
 
 In **Overview**, the **Tier / Rank** switch is off by default. When enabled, ratings are replaced by tiers, for example a Rapid rating of `(1500)` → `(Diamond II)`. On profile overview cards, the rank and its emblem replace the Elo when the rank and its rating change fit; the same-sized change follows in parentheses using Chess.com's positive/negative color, with a minus sign for losses. If the full display does not fit, the Elo stays visible and the rank is available in a tooltip. Elsewhere, the top rank also shows its rating beside it, for example `Supreme Champion · 2,950`. This applies to:

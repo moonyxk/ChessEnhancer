@@ -12,6 +12,13 @@ const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
   lichessReview: false,
   resignConfirm: true,
+  hideStreams: false,
+  hideAboutMe: false,
+  hideChat: false,
+  hideChatWarning: false,
+  defaultCursor: false,
+  reloadButton: false,
+  autoReload: false,
   hideClutter: false,
   friendsScore: false,
   sessionMode: false,
@@ -570,6 +577,19 @@ const TEMPLATE = `
       <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
         <p class="lead">Handy features for chess.com games and pages.</p>
         <div class="stack">
+          <section class="card">
+            <h3 class="card-title">Page cleanup</h3>
+            ${extraRow("hideStreams", "Hide streams on the home page", "Removes the stream player and streamer sections from the home page.")}
+            ${extraRow("hideAboutMe", "Suppress “About me” pop-up", "Hides the profile hover card; usernames are no longer clickable.")}
+            ${extraRow("hideChat", "Hide chat", "Hides the game chat area.")}
+            ${extraRow("hideChatWarning", "Hide chat warning", "Hides the “Do not start a game unless …” chat message.")}
+            ${extraRow("defaultCursor", "Normal cursor on pieces", "Disables the hand cursor when hovering over pieces.")}
+          </section>
+          <section class="card">
+            <h3 class="card-title">Connection</h3>
+            ${extraRow("reloadButton", "Reload button after disconnect", "Adds a “Click to Reload” button to the “refresh the page” alert.")}
+            ${extraRow("autoReload", "Reload automatically after disconnect", "Reloads the page when the “refresh the page” alert appears (at most once every 30 seconds).")}
+          </section>
           <section class="card">
             <h3 class="card-title">Resigning</h3>
             ${extraRow("resignConfirm", "Resign confirmation", "The Resign button turns red and asks “Really?” on the first click; a second click resigns.")}

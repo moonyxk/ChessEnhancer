@@ -12,6 +12,13 @@
     lifetimeScore: false,
     lichessReview: false,
     resignConfirm: true,
+    hideStreams: false,
+    hideAboutMe: false,
+    hideChat: false,
+    hideChatWarning: false,
+    defaultCursor: false,
+    reloadButton: false,
+    autoReload: false,
     hideClutter: false,
     friendsScore: false,
     sessionMode: false,
@@ -952,9 +959,54 @@
     resignTimer = setTimeout(disarmResign, RESIGN_CONFIRM_MS);
   }, true);
 
+  /* ---------- Home streams and reconnect ---------- */
+
+  const STREAMS_CSS = `.tv-player-component, .layout-column-two .v5-section:has(a.v5-header-name[href*="/member"]), .layout-column-two .v5-section:has(a.v5-header-name[href*="/tv"]) { display: none !important; }`;
+  const RELOAD_ALERT_SELECTOR = ".alerts-alert";
+  const AUTO_RELOAD_KEY = "ceAutoReloadAt";
+  const AUTO_RELOAD_COOLDOWN_MS = 30000;
+  const isHomePath = () => /^\/home\/?$/.test(location.pathname) || location.pathname === "/";
+
+  function streamsTick() {
+    setStyle("streams", settings.hideStreams && isHomePath() ? STREAMS_CSS : "");
+  }
+
+  function reloadTick() {
+    const wanted = settings.reloadButton || settings.autoReload;
+    if (!wanted) {
+      document.querySelectorAll(".ce-x-reload").forEach((element) => element.remove());
+      return;
+    }
+    for (const alert of document.querySelectorAll(RELOAD_ALERT_SELECTOR)) {
+      if (!/refresh the page/i.test(alert.textContent)) continue;
+      if (settings.autoReload) {
+        const last = Number(sessionStorage.getItem(AUTO_RELOAD_KEY)) || 0;
+        // The cooldown prevents a reload loop if the connection stays down.
+        if (Date.now() - last > AUTO_RELOAD_COOLDOWN_MS) {
+          sessionStorage.setItem(AUTO_RELOAD_KEY, String(Date.now()));
+          location.reload();
+          return;
+        }
+      }
+      if (settings.reloadButton && !alert.querySelector(".ce-x-reload")) {
+        const button = document.createElement("button");
+        button.className = "ce-x-reload";
+        button.type = "button";
+        button.textContent = "Click to Reload";
+        button.style.cssText = "margin: 0 8px; padding: 4px 10px; cursor: pointer;";
+        button.addEventListener("click", () => location.reload());
+        alert.append(button);
+      }
+    }
+  }
+
   const RESIGN_CSS = `${RESIGN_POPOVER_SELECTOR} { opacity: 0 !important; pointer-events: none !important; } [data-ce-resign-armed="true"] { position: relative !important; background: #d93a3a !important; border-color: #d93a3a !important; color: transparent !important; } [data-ce-resign-armed="true"] > * { visibility: hidden !important; } [data-ce-resign-armed="true"]::after { content: "Really?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }`;
 
   const FEATURE_STYLES = {
+    hideAboutMe: ["aboutme", `#user-popover, .floating-modal-component { display: none !important; } [data-test-element="user-tagline-username"] { pointer-events: none !important; user-select: none !important; }`],
+    hideChat: ["chat", `.resizable-chat-area-content, .chat-scroll-area-component { opacity: 0 !important; user-select: none !important; pointer-events: none !important; }`],
+    hideChatWarning: ["chatwarning", ".console-message-gold { display: none !important; }"],
+    defaultCursor: ["cursor", ".piece { cursor: default !important; }"],
     resignConfirm: ["resign", RESIGN_CSS],
     lifetimeScore: ["lifetime", LIFETIME_CSS],
     lichessReview: ["lichess", LICHESS_CSS],
@@ -976,7 +1028,7 @@
     if (ticking) return;
     ticking = true;
     try {
-      for (const step of [lichessTick, sessionTick]) {
+      for (const step of [lichessTick, sessionTick, streamsTick, reloadTick]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
       lifetimeTick().catch((error) => console.warn("ChessEnhancer: Could not update lifetime score.", error));
