@@ -1,6 +1,13 @@
 {
   "version": 1,
   "skills": {
+    "anti-ui-slop": {
+      "source": "uizze.com",
+      "sourceUrl": "https://uizze.com",
+      "sourceType": "well-known",
+      "computedHash": "b0e7539a8896fa2ffc839ace167d99043f5e22689ebfeefebd896dc8ecdaba7a",
+      "wellKnownDigest": "sha256:96b957625dfd53ccf30e2ce19fe4f4e191a36238b7bb9033a3610c2c032db005"
+    },
     "pixijs": {
       "source": "pixijs/pixijs-skills",
       "sourceType": "github",
