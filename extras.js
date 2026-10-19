@@ -1006,7 +1006,7 @@
     hideAboutMe: ["aboutme", `#user-popover, .floating-modal-component { display: none !important; } [data-test-element="user-tagline-username"] { pointer-events: none !important; user-select: none !important; }`],
     hideChat: ["chat", `.resizable-chat-area-content, .chat-scroll-area-component { opacity: 0 !important; user-select: none !important; pointer-events: none !important; }`],
     hideChatWarning: ["chatwarning", ".console-message-gold { display: none !important; }"],
-    defaultCursor: ["cursor", ".piece { cursor: default !important; }"],
+    defaultCursor: ["cursor", "wc-chess-board, wc-chess-board *, chess-board, chess-board *, .board, .board *, .piece, .hint, .capture-hint, .highlight { cursor: default !important; }"],
     resignConfirm: ["resign", RESIGN_CSS],
     lifetimeScore: ["lifetime", LIFETIME_CSS],
     lichessReview: ["lichess", LICHESS_CSS],
