@@ -14,7 +14,7 @@ A private Chrome extension for locally customizing how two players appear on che
 
 After changing extension files, reload the extension at `chrome://extensions`. Any open chess.com tabs must also be reloaded.
 
-PixiJS rank-up effects use a local PixiJS 8.22.0 bundle (`pixi.min.js`), loaded on demand when a rank-up animation appears on chess.com. The bundle does not fetch remote assets; its MIT license is included in `pixi.LICENSE`.
+PixiJS rank-up effects use a local PixiJS 8.22.0 bundle (`pixi.min.js`). Chess.com pages load it on demand when a rank-up animation appears; the preview page loads the same local bundle so its buttons show the full effects. The bundle does not fetch remote assets; its MIT license is included in `pixi.LICENSE`.
 
 ## ZEN mode
 
