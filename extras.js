@@ -26,6 +26,7 @@
   ];
 
   const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
+  const PLAYER_PROFILE_LINK_SELECTOR = 'a[href*="/member/"]';
   const REVIEW_BUTTON_SELECTOR = [
     '[data-cy="sidebar-game-review-button"]',
     '[data-cy="game-over-modal-game-review-button"]',
@@ -123,6 +124,22 @@
   function playerName(side) {
     const element = document.querySelector(`#board-layout-player-${side} ${USERNAME_SELECTOR}`);
     return element ? (element.dataset.ceOriginalName || element.textContent || "").trim() : "";
+  }
+
+  function playerUsername(side) {
+    const player = document.querySelector(`#board-layout-player-${side}`);
+    const usernameElement = player?.querySelector(USERNAME_SELECTOR);
+    const profileLink = usernameElement?.closest(PLAYER_PROFILE_LINK_SELECTOR)
+      || player?.querySelector(PLAYER_PROFILE_LINK_SELECTOR);
+    const encodedUsername = profileLink?.getAttribute("href")?.match(/\/member\/([^/?#]+)/i)?.[1];
+    if (encodedUsername) {
+      try {
+        return decodeURIComponent(encodedUsername);
+      } catch {
+        return encodedUsername;
+      }
+    }
+    return playerName(side);
   }
 
   function bottomRating() {
@@ -282,7 +299,7 @@
     }
     const context = readContext();
     const me = playerName("bottom");
-    const opponent = playerName("top");
+    const opponent = playerUsername("top");
     if (!context || !me || me.toLowerCase() !== context.username.toLowerCase() || !opponent || opponent === "Opponent" || opponent.toLowerCase() === me.toLowerCase()) {
       removeLifetime();
       lifetime.opponent = "";

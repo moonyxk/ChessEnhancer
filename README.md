@@ -90,7 +90,7 @@ In **Limit**, you can see how many games have been started today and set a limit
 
 All switches are off by default and are stored in `chrome.storage.local` under `extras`.
 
-- **Overview:** Lifetime score against your opponent.
+- **Overview:** Lifetime score against your opponent, including Chess.com bots.
 - **Comfort:** Lichess review and your rating on the Friends page.
 - **ZEN → Distractions:** Hide distracting elements.
 - **Limit → Session mode:** Set a goal in games, wins, minutes, or losses and view a summary.
