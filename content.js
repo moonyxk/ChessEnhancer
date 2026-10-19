@@ -57,6 +57,7 @@ const TIER_LIMITS = {
 const OVERVIEW_ITEM_SELECTOR = ".overview-stats-item-info";
 const OVERVIEW_RATING_SELECTOR = ".overview-stats-item-rating";
 const HISTORY_ROW_SELECTOR = ".game-history-games-row";
+const RANK_UP_RESULT_SELECTOR = ".player-game-over-component";
 const HISTORY_RATING_SELECTOR = '[data-test-element="user-tagline-rating"], [class*="cc-user-rating-"]';
 const STATS_HEADER_RATING_SELECTOR = ".type-header-rating";
 const STATS_DETAIL_ITEM_SELECTOR = ".stats-details-item-component";
@@ -73,6 +74,7 @@ const FRIENDS_SCORE_SELECTOR = ".top-friends-score, .top-user-score";
 const TIER_WATCH_SELECTOR = [
   OVERVIEW_ITEM_SELECTOR,
   HISTORY_ROW_SELECTOR,
+  RANK_UP_RESULT_SELECTOR,
   STATS_HEADER_RATING_SELECTOR,
   STATS_DETAIL_ITEM_SELECTOR,
   MASTER_RATING_TABLE_SELECTOR,
@@ -97,6 +99,7 @@ let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {} };
 let applyTimer;
 let dailyGameState;
 let dailyGameWriteQueue = Promise.resolve();
+const rankProgress = new Map();
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -552,6 +555,79 @@ function calculateTier(ratingNumber, timeControl = getTimeControl()) {
   return index === -1 ? TIER_TOP_LABEL : TIER_LABELS[index];
 }
 
+function rankInfo(ratingNumber, timeControl) {
+  const rank = calculateTier(ratingNumber, timeControl);
+  return {
+    rank,
+    index: rank === TIER_TOP_LABEL ? TIER_LABELS.length : TIER_LABELS.indexOf(rank),
+    family: rank === TIER_TOP_LABEL ? rank : rank.replace(/ (?:I|II|III|IV)$/, "")
+  };
+}
+
+function readRatingNumber(rating) {
+  const value = getOriginalRating(rating).replace(/,/g, "").match(/\d+(?:\.\d+)?/)?.[0];
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function trackRankUp(rows, zen) {
+  const ownRow = rows.find((row) => row.closest(".board-layout-bottom"));
+  if (!ownRow) return;
+
+  const usernameElement = getRowUsernameElement(ownRow);
+  const username = normalizeUsername(usernameElement ? getOriginalUsername(usernameElement) : "");
+  if (!username) return;
+
+  const boardRating = ownRow.querySelector(RATING_SELECTOR);
+  let rating = boardRating;
+  for (const resultRow of document.querySelectorAll(RANK_UP_RESULT_SELECTOR)) {
+    const resultUsername = resultRow.querySelector(USERNAME_SELECTOR);
+    if (normalizeUsername(resultUsername ? getOriginalUsername(resultUsername) : "") !== username) continue;
+    const resultRating = resultRow.querySelector(RATING_SELECTOR);
+    if (resultRating && resultRating.dataset.chessEnhancer !== "rating") {
+      rating = resultRating;
+      break;
+    }
+  }
+
+  const boardTimeControl = timeControlForRating(boardRating);
+  const timeControl = timeControlForRating(rating, boardTimeControl);
+  const key = `${username}:${timeControl}`;
+  if (!rating || rating.dataset.chessEnhancer === "rating") {
+    rankProgress.delete(key);
+    return;
+  }
+
+  const ratingNumber = readRatingNumber(rating);
+  if (!ratingNumber) return;
+
+  const current = rankInfo(ratingNumber, timeControl);
+  const previous = rankProgress.get(key);
+  const customPlayer = findCustomPlayer(username);
+  const customRating = customPlayer?.rating !== "" && customPlayer?.rating != null;
+  const ownRatingHidden = zenAppliesTo(zen.rating, true);
+  if (previous
+    && ratingNumber > previous.rating
+    && current.index > previous.index
+    && !customRating
+    && !ownRatingHidden) {
+    const kind = current.family === previous.family ? "minor" : "major";
+    const anchor = boardRating || rating;
+    if (typeof window.__chessEnhancerRankUp?.show === "function") {
+      window.__chessEnhancerRankUp.show({
+        kind,
+        oldRank: previous.rank,
+        newRank: current.rank,
+        anchor
+      });
+    } else {
+      console.error("ChessEnhancer: Rank-up animations are unavailable.");
+    }
+  }
+
+  rankProgress.set(key, { rating: ratingNumber, ...current });
+}
+
 // Vue pages (e.g. animated numbers) retain their text node; replacing it would lose later updates.
 function setElementText(element, text) {
   const childNodes = [...element.childNodes];
@@ -810,6 +886,7 @@ function applySettings() {
   }
 
   const rows = playerRows();
+  trackRankUp(rows, zen);
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
   applyProfileUsers();
   applyTierPages(tierEnabled);

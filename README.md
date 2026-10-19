@@ -1,6 +1,6 @@
 # ChessEnhancer
 
-A private Chrome extension for locally customizing how two players appear on chess.com. In the **Players** section, you can change both players' display names, titles, ratings, country flags, and flairs. You can also use **ZEN mode**, replace ratings with **tiers**, set a daily **game limit**, and display the **Lifetime score**. All changes are visible only in your browser. Everything is controlled through a **menu on chess.com**: the **Enhancer** item in the left sidebar opens a panel on the right with **Overview**, **Players**, **ZEN**, **Comfort**, and **Limit** sections. From **Overview**, you can toggle ZEN, tiers/ranks, the game limit, and Lifetime score directly. No data is written back to chess.com.
+A private Chrome extension for locally customizing how two players appear on chess.com. In the **Players** section, you can change both players' display names, titles, ratings, country flags, and flairs. You can also use **ZEN mode**, replace ratings with **tiers**, see animated rank-ups, set a daily **game limit**, and display the **Lifetime score**. All changes are visible only in your browser. Everything is controlled through a **menu on chess.com**: the **Enhancer** item in the left sidebar opens a panel on the right with **Overview**, **Players**, **ZEN**, **Comfort**, and **Limit** sections. From **Overview**, you can toggle ZEN, tiers/ranks, the game limit, and Lifetime score directly. No data is written back to chess.com.
 
 ## Install locally
 
@@ -37,6 +37,8 @@ In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the
 - Chess.com rating tables (`/ratings`), leaderboards (`/leaderboard/…`), member listings (`/members`), and the rating sections in Friends (`/friends`), plus player cards that expose a rating.
 
 Tiers range from 🔔 Bronze through 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion, and 🔮 Legendary (each I–IV), followed by Legendary 🏆 Champion, Mythical 🏆 Champion, and ✨ Supreme Champion ✨. The thresholds have been updated from the original (ChessTier, around 2021) and are based on the July 2026 rating distribution of active Chess.com players (percentiles from [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze is the bottom quartile; Silver reaches 50%, Gold 75%, Platinum 90%, Diamond 97%, Champion 99%, and Legendary 99.9%. There are separate tables for Bullet, Blitz, and Rapid. Daily and Classical ratings use the Rapid table because separate thresholds are unavailable. The time control comes from the page, rating row, or game archive row (for example, “1 min”, “10 min”, or “3 days”).
+
+During an active game, an upward change in your own rating that crosses a tier threshold triggers a local animation. Rank steps within one tier (for example, Diamond II → Diamond III) use a compact effect beside your rating; promotion into another tier (for example, Bronze IV → Silver I) uses a full-screen celebration. This works even when **Tier / Rank** display is off. Open **Preview** on the Tier / Rank card in **Overview** to try both animations. Rating data stays in the browser.
 
 The ranges below show which rank each Chess.com rating (Elo) displays. Both ends of each shown range are included; the next rank starts at the next integer rating.
 

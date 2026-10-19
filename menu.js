@@ -493,10 +493,14 @@ const TEMPLATE = `
               <div class="feature-copy"><h3>Tier / Rank</h3><p>Shows a tier instead of the rating.</p></div>
               ${switchHtml('id="quick-tier"', "Tier display")}
             </div>
-            <div class="feature-foot"><span class="summary">Example (Rapid): 1500 → <strong>💎 Diamond II</strong></span></div>
+            <div class="feature-foot">
+              <span class="summary">Example (Rapid): 1500 → <strong>💎 Diamond II</strong></span>
+              <button class="link" id="rank-up-preview" type="button">Preview${icon(ICONS.chevron, 14)}</button>
+            </div>
             <details class="more">
               <summary>How tiers work</summary>
               <p>Replaces ratings in games, profiles, stats, rating tables, leaderboards, member lists, Friends, and the game archive. Rating changes and history charts are hidden. Tiers use the rating distribution (July 2026) and time control.</p>
+              <p>Your rating is also checked during a game. Rank steps within one tier use a compact animation by the rating; crossing into another tier uses a full-screen animation. These effects work even when tier display is off. Use Preview to see both.</p>
             </details>
           </article>
           <article class="card">
@@ -767,6 +771,14 @@ quickTier.addEventListener("change", async () => {
     quickTier.checked = !enabled;
     notify("Could not change tier display.", true);
   }
+});
+
+$("#rank-up-preview").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "OPEN_RANK_UP_PREVIEW" }, (response) => {
+    if (chrome.runtime.lastError || !response?.ok) {
+      notify("Could not open rank-up preview.", true);
+    }
+  });
 });
 
 /* ---------- Game limit ---------- */

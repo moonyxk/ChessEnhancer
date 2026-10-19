@@ -13,7 +13,7 @@ chrome.action.onClicked.addListener(async (tab) => {
       await chrome.tabs.sendMessage(tab.id, message);
     } catch (error) {
       // The tab was opened before the extension: inject the scripts.
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js", "extras.js", "menu.js"] });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["rank-up.js", "content.js", "extras.js", "menu.js"] });
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["main.js"], world: "MAIN" });
       await chrome.tabs.sendMessage(tab.id, message);
     }
@@ -24,6 +24,15 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 // Lichess import and Picture-in-Picture tab muting (features from extras.js).
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "OPEN_RANK_UP_PREVIEW") {
+    chrome.tabs.create({ url: chrome.runtime.getURL("rank-up-preview.html") })
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => {
+        console.error("ChessEnhancer: Could not open rank-up preview.", error);
+        sendResponse({ ok: false });
+      });
+    return true;
+  }
   if (message?.type === "IMPORT_LICHESS" && typeof message.pgn === "string") {
     importToLichess(message.pgn)
       .then((url) => sendResponse({ ok: true, url }))

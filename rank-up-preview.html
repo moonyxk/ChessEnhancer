@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ChessEnhancer - Rank-up preview</title>
+  <link rel="stylesheet" href="rank-up-preview.css">
+  <script src="rank-up.js" defer></script>
+  <script src="rank-up-preview.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div class="brand-mark" aria-hidden="true">CE</div>
+      <div>
+        <p class="eyebrow">CHESSENHANCER · VISUAL PREVIEW</p>
+        <h1>Rank-up animations</h1>
+        <p class="intro">See how local rank promotions look. Press <kbd>Esc</kbd> or the close button to dismiss the full-screen preview.</p>
+      </div>
+    </header>
+
+    <section class="previews" aria-label="Rank-up animation examples">
+      <article class="preview-card">
+        <div class="card-heading">
+          <span class="step">01</span>
+          <div>
+            <h2>Low rank up</h2>
+            <p>A quick glow appears beside the rating, without covering the game.</p>
+          </div>
+        </div>
+        <div class="game-preview">
+          <div class="game-topbar"><span>RAPID · GAME VIEW</span><span class="live-dot">● LIVE</span></div>
+          <div class="board-preview" aria-hidden="true">
+            <span>♜</span><span></span><span>♝</span><span></span>
+            <span></span><span>♟</span><span></span><span>♞</span>
+            <span>♟</span><span></span><span>♟</span><span></span>
+            <span></span><span>♙</span><span></span><span>♘</span>
+          </div>
+          <div class="player-preview">
+            <span class="avatar">♙</span>
+            <span class="player-copy"><strong>You</strong><small>Local player</small></span>
+            <span class="rating" id="minor-rating"><small>RATING</small><strong>💎 Diamond II</strong></span>
+          </div>
+        </div>
+        <button class="preview-button" id="show-minor" type="button">Preview low rank up <span aria-hidden="true">↗</span></button>
+      </article>
+
+      <article class="preview-card">
+        <div class="card-heading">
+          <span class="step">02</span>
+          <div>
+            <h2>Rank up</h2>
+            <p>A cinematic full-screen celebration marks a new tier.</p>
+          </div>
+        </div>
+        <div class="game-preview">
+          <div class="game-topbar"><span>RAPID · GAME OVER</span><span class="result-tag">VICTORY</span></div>
+          <div class="promotion-preview">
+            <span class="previous-rank">🔔 Bronze IV</span>
+            <span class="promotion-arrow" aria-hidden="true">↑</span>
+            <strong>🥄 Silver I</strong>
+            <small>Next tier unlocked</small>
+          </div>
+        </div>
+        <button class="preview-button" id="show-major" type="button">Preview full-screen rank up <span aria-hidden="true">↗</span></button>
+      </article>
+    </section>
+    <p class="page-note" id="preview-status" role="status">These previews run locally in this extension page.</p>
+  </main>
+</body>
+</html>
