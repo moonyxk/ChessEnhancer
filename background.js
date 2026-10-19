@@ -32,7 +32,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     const target = { tabId: sender.tab.id };
     if (Number.isInteger(sender.frameId)) target.frameIds = [sender.frameId];
-    chrome.scripting.executeScript({ target, files: ["pixi.min.js"] })
+    chrome.scripting.executeScript({ target, files: ["pixi.min.js", "pixi.unsafe-eval.min.js"] })
       .then(() => sendResponse({ ok: true }))
       .catch((error) => {
         console.error("ChessEnhancer: Could not load PixiJS rank-up effects.", error);

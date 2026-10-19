@@ -272,8 +272,12 @@ function makePixiLayer(stage) {
   return layer;
 }
 
+function isChessComPage() {
+  return /^https:\/\/(www\.)?chess\.com\//.test(window.location.href);
+}
+
 function loadPixiRuntime() {
-  if (window.PIXI?.Application && window.PIXI?.Graphics) return Promise.resolve(window.PIXI);
+  if (!isChessComPage() && window.PIXI?.Application && window.PIXI?.Graphics) return Promise.resolve(window.PIXI);
   if (pixiRuntimePromise) return pixiRuntimePromise;
   if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
     return Promise.reject(new Error("Chrome runtime messaging is unavailable."));
@@ -550,7 +554,7 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
 function startPixiEffects(stage, kind, anchor, animation) {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const pixiIsPreloaded = window.PIXI?.Application && window.PIXI?.Graphics;
-  if (!pixiIsPreloaded && !/^https:\/\/(www\.)?chess\.com\//.test(window.location.href)) return;
+  if (!pixiIsPreloaded && !isChessComPage()) return;
 
   mountPixiEffects(stage, kind, anchor, animation).catch((error) => {
     if (currentAnimation === animation) {
