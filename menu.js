@@ -575,7 +575,7 @@ const TEMPLATE = `
           </section>
           <section class="card">
             <h3 class="card-title">Friends</h3>
-            ${extraRow("friendsScore", "Show your rating in Top Friends", "Adds your rating to the “Top Friends” rankings on the Friends page.")}
+            ${extraRow("friendsScore", "Show your rating in Friends Leaderboard", "Adds your rating to the Friends leaderboard on the Friends page.")}
           </section>
         </div>
       </section>

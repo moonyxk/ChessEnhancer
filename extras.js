@@ -41,7 +41,14 @@
   const FRIENDS_ITEM_SELECTOR = ".top-friends-item, .top-user-item";
   const FRIENDS_SCORE_SELECTOR = ".top-friends-score, .top-user-score";
   const FRIENDS_RANK_SELECTOR = ".top-friends-rank, .top-user-rank";
-  const FRIENDS_STATS_KEYS = { Blitz: "lightning", "Daily Chess": "chess", Bullet: "bullet", Rapid: "rapid", Puzzles: "tactics" };
+  const FRIENDS_STATS_KEYS = {
+    blitz: ["lightning", "blitz", "chess_blitz"],
+    daily: ["chess", "daily", "chess_daily"],
+    "daily chess": ["chess", "daily", "chess_daily"],
+    bullet: ["bullet", "chess_bullet"],
+    rapid: ["rapid", "chess_rapid"],
+    puzzles: ["tactics", "tactics_challenge", "puzzle", "puzzles"]
+  };
 
   let settings = { ...EXTRAS_DEFAULTS };
   let sessionConfig = { ...SESSION_DEFAULT };
@@ -49,7 +56,7 @@
   /* ---------- Helpers ---------- */
 
   const isGamePath = () => /^\/(game|play)(\/|$)/.test(location.pathname);
-  const isFriendsPath = () => location.pathname === "/friends" || /^\/member\/[^/]+\/friends/.test(location.pathname);
+  const isFriendsPath = () => /^\/friends\/?$/.test(location.pathname) || /^\/member\/[^/]+\/friends\/?$/.test(location.pathname);
 
   function setStyle(id, css) {
     const key = `ce-x-${id}`;
@@ -103,6 +110,13 @@
       }
     }
     return null;
+  }
+
+  function readFriendsUsername() {
+    const profileLink = document.querySelector('img[alt="User Avatar"]')?.closest('a[href*="/member/"]')
+      || document.querySelector('nav a[href*="/member/"]');
+    const username = profileLink?.getAttribute("href")?.match(/\/member\/([^/?#]+)/i)?.[1];
+    return username ? decodeURIComponent(username) : readContext()?.username || "";
   }
 
   // Original name from the page; content.js saves it before replacing it.
@@ -351,6 +365,7 @@
   let friendsStats = null;
   let friendsLoading = false;
   let friendsFailedAt = 0;
+  const friendsMissingRatingWarnings = new Set();
 
   function removeFriendsRows() {
     document.querySelectorAll(".ce-my-score-row").forEach((row) => {
@@ -368,28 +383,41 @@
   function insertFriendsRows(ratings, username) {
     const profileAvatar = document.querySelector('img[alt="User Avatar"]') || document.querySelector("nav a[href*='/member/'] img.cc-avatar-img");
     for (const header of document.querySelectorAll(FRIENDS_HEADER_SELECTOR)) {
-      const label = (header.querySelector(FRIENDS_HEADER_NAME_SELECTOR) || header).textContent.trim();
-      const rating = ratings[FRIENDS_STATS_KEYS[label]];
+      const label = (header.querySelector(FRIENDS_HEADER_NAME_SELECTOR) || header).textContent.trim().toLowerCase().replace(/\s+/g, " ");
+      const rating = (FRIENDS_STATS_KEYS[label] || [])
+        .map((key) => Number(String(ratings[key] ?? "").replace(/,/g, "")))
+        .find((value) => Number.isFinite(value) && value > 0);
       const list = header.nextElementSibling;
-      if (!rating || !list?.matches(FRIENDS_LIST_SELECTOR) || list.querySelector(".ce-my-score-row")) continue;
+      if (rating === undefined) {
+        const warningKey = `${label}:${Object.keys(ratings).sort().join(",")}`;
+        if (!friendsMissingRatingWarnings.has(warningKey)) {
+          console.warn(`ChessEnhancer: No ${label} rating found for the Friends leaderboard. Available stats: ${Object.keys(ratings).join(", ")}.`);
+          friendsMissingRatingWarnings.add(warningKey);
+        }
+        continue;
+      }
+      if (!list?.matches(FRIENDS_LIST_SELECTOR) || list.querySelector(".ce-my-score-row")) continue;
       const items = [...list.querySelectorAll(FRIENDS_ITEM_SELECTOR)];
-      if (!items.length) continue;
-      const row = items[0].cloneNode(true);
+      const template = items[0] || document.querySelector(FRIENDS_ITEM_SELECTOR);
+      if (!template) continue;
+      const row = template.cloneNode(true);
       row.classList.add("ce-my-score-row");
-      row.setAttribute("href", `/member/${username.toLowerCase()}`);
+      const profileUrl = `/member/${encodeURIComponent(username.toLowerCase())}`;
+      row.setAttribute("href", profileUrl);
       const avatar = row.querySelector(".cc-avatar-img");
       if (avatar && profileAvatar) {
         avatar.src = profileAvatar.src;
         avatar.srcset = profileAvatar.srcset || "";
         avatar.alt = `Avatar of ${username}`;
       }
-      const name = row.querySelector('[data-test-element="user-tagline-username"]');
+      const name = row.querySelector(USERNAME_SELECTOR);
       if (name) {
         name.textContent = username;
         name.removeAttribute("data-ce-original-name");
         name.removeAttribute("data-ce-displayed-name");
-        if (name.href) name.href = `/member/${username.toLowerCase()}`;
       }
+      const profileLink = name?.closest("a") || row.querySelector('a[href*="/member/"]');
+      profileLink?.setAttribute("href", profileUrl);
       const score = row.querySelector(FRIENDS_SCORE_SELECTOR);
       if (score) score.textContent = String(rating);
       const before = items.find((item) => rating >= parseInt(item.querySelector(FRIENDS_SCORE_SELECTOR)?.textContent, 10));
@@ -412,26 +440,40 @@
       removeFriendsRows();
       return;
     }
-    const context = readContext();
-    if (!context || !document.querySelector(FRIENDS_ITEM_SELECTOR)) return;
+    const username = readFriendsUsername();
+    if (!username) return;
     if (!friendsStats) {
       // Wait 30 seconds after an error to avoid retrying every 500 ms.
       if (friendsLoading || Date.now() - friendsFailedAt < 30000) return;
       friendsLoading = true;
       try {
-        const data = await fetchJson(`/callback/member/stats/${encodeURIComponent(context.username.toLowerCase())}`);
+        const data = await fetchJson(`/callback/member/stats/${encodeURIComponent(username.toLowerCase())}`);
         friendsStats = {};
-        for (const entry of data.stats || []) if (entry.stats?.rating) friendsStats[entry.key] = entry.stats.rating;
+        const entries = Array.isArray(data.stats)
+          ? data.stats
+          : Object.entries(data.stats || {}).map(([key, stats]) => ({ key, stats }));
+        for (const entry of entries) {
+          const key = String(entry.key || "").toLowerCase();
+          const rating = Number(entry.stats?.rating ?? entry.rating);
+          if (key && Number.isFinite(rating) && rating > 0) friendsStats[key] = rating;
+        }
+        if (!Object.keys(friendsStats).length) {
+          friendsStats = null;
+          friendsFailedAt = Date.now();
+          console.warn("ChessEnhancer: Chess.com returned no usable Friends leaderboard ratings.");
+          return;
+        }
         friendsFailedAt = 0;
       } catch (error) {
         friendsStats = null;
         friendsFailedAt = Date.now();
+        console.warn("ChessEnhancer: Could not load Friends leaderboard ratings.", error);
         return;
       } finally {
         friendsLoading = false;
       }
     }
-    insertFriendsRows(friendsStats, context.username);
+    insertFriendsRows(friendsStats, username);
   }
 
   /* ---------- Session mode ---------- */
