@@ -493,10 +493,10 @@ const TEMPLATE = `
               <div class="feature-copy"><h3>Tier / Rank</h3><p>Shows a tier instead of the rating.</p></div>
               ${switchHtml('id="quick-tier"', "Tier display")}
             </div>
-            <div class="feature-foot"><span class="summary">Example: 1500 → <strong>👑 Champion II</strong></span></div>
+            <div class="feature-foot"><span class="summary">Example (Rapid): 1500 → <strong>💎 Diamond II</strong></span></div>
             <details class="more">
               <summary>How tiers work</summary>
-              <p>Replaces ratings in games, profiles, stats pages, and the game archive. Rating changes and history charts are hidden. Tiers are based on the rating distribution (July 2026) and time control.</p>
+              <p>Replaces ratings in games, profiles, stats, rating tables, leaderboards, member lists, Friends, and the game archive. Rating changes and history charts are hidden. Tiers use the rating distribution (July 2026) and time control.</p>
             </details>
           </article>
           <article class="card">

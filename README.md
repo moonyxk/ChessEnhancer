@@ -27,16 +27,18 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 
 ## Tier display
 
-In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the rating is replaced by a tier, for example `(1500)` → `(👑 Champion II)`. This applies to:
+In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the rating is replaced by a tier, for example a Rapid rating of `(1500)` → `(💎 Diamond II)`. This applies to:
 
 - player rows in games (including games against bots),
+- finished-game ratings on `/game/live/…`,
 - profiles (`/member/…`): ratings for each time control and ratings in the profile's game archive,
 - stats pages (`/stats/…`): current rating, “Highest Rating”, and “Best Win”,
-- the game archive (`/games/archive/…`).
+- the game archive (`/games/archive/…`),
+- Chess.com rating tables (`/ratings`), leaderboards (`/leaderboard/…`), member listings (`/members`), and the rating sections in Friends (`/friends`), plus player cards that expose a rating.
 
-Tiers range from 🔔 Bronze through 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion, and 🔮 Legendary (each I–IV), followed by Legendary 🏆 Champion, Mythical 🏆 Champion, and ✨ Supreme Champion ✨. The thresholds have been updated from the original (ChessTier, around 2021) and are based on the July 2026 rating distribution of active Chess.com players (percentiles from [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze is the bottom quartile; Silver reaches 50%, Gold 75%, Platinum 90%, Diamond 97%, Champion 99%, and Legendary 99.9%. There are separate tables for Bullet, Blitz, and Rapid. Daily data is unavailable, so the Rapid table is used. The time control comes from the page or the game archive row (for example, “1 min”, “10 min”, or “3 days”).
+Tiers range from 🔔 Bronze through 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion, and 🔮 Legendary (each I–IV), followed by Legendary 🏆 Champion, Mythical 🏆 Champion, and ✨ Supreme Champion ✨. The thresholds have been updated from the original (ChessTier, around 2021) and are based on the July 2026 rating distribution of active Chess.com players (percentiles from [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze is the bottom quartile; Silver reaches 50%, Gold 75%, Platinum 90%, Diamond 97%, Champion 99%, and Legendary 99.9%. There are separate tables for Bullet, Blitz, and Rapid. Daily and Classical ratings use the Rapid table because separate thresholds are unavailable. The time control comes from the page, rating row, or game archive row (for example, “1 min”, “10 min”, or “3 days”).
 
-Rating changes (post-game rating, plus/minus on profiles and in the archive), rating rows in chat, and rating history charts on stats pages are also hidden. **ZEN** (“Rating as `?`”) and a custom rating take precedence over tier display. The idea comes from the ChessTier extension.
+Post-game and profile/archive rating-change deltas, plus rating-history charts on stats pages, are hidden. Standard player cards elsewhere are converted when Chess.com exposes both a username and rating. **ZEN** (“Rating as `?`”) and a custom rating take precedence over tier display. Pages only change where Chess.com exposes a numeric rating; for example, the Top Players directory currently has no rating value to replace. The idea comes from the ChessTier extension.
 
 ## Daily game limit
 
@@ -55,7 +57,7 @@ Note: **Lichess review** sends the game's PGN to `lichess.org` only when you cli
 
 ## Player display detection
 
-On chess.com game pages (including games against bots), the extension matches players in `.player-row-component` rows using `data-test-element="user-tagline-username"` (with `.cc-user-username-component` as a fallback). Players are detected automatically and cannot be edited in the menu. Display names, titles, ratings, flags, and flairs are shown locally in games and on detected profiles. The flair catalog is built only from the flair picker opened in your account; flairs not provided there are not added. Other areas of chess.com, including player search, are not currently modified.
+On chess.com game pages (including games against bots), the extension matches players in `.player-row-component` and `.player-component` rows using `data-test-element="user-tagline-username"` (with `.cc-user-username-component` as a fallback). Placeholder names such as “Opponent” and “You” are ignored. Players are detected automatically and cannot be edited in the menu. Display names, titles, ratings, flags, and flairs are shown locally in games and on detected profiles. The flair catalog is built only from the flair picker opened in your account; flairs not provided there are not added. Player search and pages that do not expose a numeric rating are not modified.
 
 ## Permissions and limitations
 

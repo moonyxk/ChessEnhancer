@@ -19,9 +19,10 @@ const TITLE_NAMES = {
   WNM: "Woman National Master"
 };
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
-const PLAYER_ROW_SELECTOR = ".player-row-component";
+const PLAYER_ROW_SELECTOR = ".player-row-component, .player-component";
+const GAME_PLAYER_COMPONENT_SELECTOR = ".player-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
-const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
+const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-'], .rating-score-rating";
 const STORAGE_KEYS = ["playerOne", "playerTwo", "zen", "tier"];
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_GAME_LIMIT_DEFAULT = 3;
@@ -56,11 +57,30 @@ const TIER_LIMITS = {
 const OVERVIEW_ITEM_SELECTOR = ".overview-stats-item-info";
 const OVERVIEW_RATING_SELECTOR = ".overview-stats-item-rating";
 const HISTORY_ROW_SELECTOR = ".game-history-games-row";
-const HISTORY_RATING_SELECTOR = '[data-test-element="user-tagline-rating"]';
+const HISTORY_RATING_SELECTOR = '[data-test-element="user-tagline-rating"], [class*="cc-user-rating-"]';
 const STATS_HEADER_RATING_SELECTOR = ".type-header-rating";
 const STATS_DETAIL_ITEM_SELECTOR = ".stats-details-item-component";
 const STATS_DETAIL_LABEL_SELECTOR = ".stats-details-item-label";
-const TIER_WATCH_SELECTOR = [OVERVIEW_ITEM_SELECTOR, HISTORY_ROW_SELECTOR, STATS_HEADER_RATING_SELECTOR, STATS_DETAIL_ITEM_SELECTOR].join(", ");
+const MASTER_RATING_TABLE_SELECTOR = ".master-player-table-component";
+const LEADERBOARD_ROW_SELECTOR = ".leaderboard-row-component";
+const LEADERBOARD_INDEX_SCORE_SELECTOR = ".leaderboard-index-score";
+const MEMBERSHIP_RATING_SELECTOR = ".membership-players-user-rating";
+const FRIENDS_HEADER_SELECTOR = "a.top-friends-header, a.top-user-header";
+const FRIENDS_HEADER_NAME_SELECTOR = ".top-friends-header-name, .top-user-header-title";
+const FRIENDS_LIST_SELECTOR = ".top-friends-details, .top-user-details";
+const FRIENDS_ITEM_SELECTOR = ".top-friends-item, .top-user-item";
+const FRIENDS_SCORE_SELECTOR = ".top-friends-score, .top-user-score";
+const TIER_WATCH_SELECTOR = [
+  OVERVIEW_ITEM_SELECTOR,
+  HISTORY_ROW_SELECTOR,
+  STATS_HEADER_RATING_SELECTOR,
+  STATS_DETAIL_ITEM_SELECTOR,
+  MASTER_RATING_TABLE_SELECTOR,
+  LEADERBOARD_ROW_SELECTOR,
+  LEADERBOARD_INDEX_SCORE_SELECTOR,
+  MEMBERSHIP_RATING_SELECTOR,
+  FRIENDS_ITEM_SELECTOR
+].join(", ");
 // ZEN setting key -> CSS class on a player row.
 const ZEN_ROW_CLASSES = {
   avatar: "ce-zen-no-avatar",
@@ -246,6 +266,7 @@ function addStyles() {
     .ce-daily-limit-hidden { display: none !important; }
     .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
     .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component,
+    .${TIER_ROOT_CLASS} .player-game-over-component .rating-score-change,
     .${TIER_ROOT_CLASS} .overview-stats-item-change, .${TIER_ROOT_CLASS} .game-history-user-tagline-rating-diff,
     .${TIER_ROOT_CLASS} .type-header-block .delta-component, .${TIER_ROOT_CLASS} .stats-layout-inner .highcharts-container { display: none !important; }
   `;
@@ -257,7 +278,12 @@ function normalizeUsername(username) {
 }
 
 function playerRows() {
-  return [...document.querySelectorAll(PLAYER_ROW_SELECTOR)];
+  return [...document.querySelectorAll(PLAYER_ROW_SELECTOR)].filter((row) => {
+    if (!row.matches(GAME_PLAYER_COMPONENT_SELECTOR)) return true;
+    const usernameElement = getRowUsernameElement(row);
+    const username = normalizeUsername(usernameElement ? getOriginalUsername(usernameElement) : "");
+    return username && username !== "opponent" && username !== "you";
+  });
 }
 
 function getRowUsernameElement(row) {
@@ -483,6 +509,8 @@ function updateRating(row, usernameElement, settingsForPlayer) {
 function getTimeControl() {
   const statsMatch = location.pathname.match(/\/stats\/(?:live\/)?(bullet|blitz|rapid|daily)\b/i);
   if (statsMatch) return statsMatch[1].toLowerCase();
+  const leaderboardMatch = location.pathname.match(/\/leaderboard\/(live|bullet|blitz|rapid|daily)\b/i);
+  if (leaderboardMatch) return leaderboardMatch[1].toLowerCase() === "live" ? "blitz" : leaderboardMatch[1].toLowerCase();
   if (/\/daily\b/i.test(location.pathname)) return "daily";
   const icon = document.querySelector(TIME_CONTROL_ICON_SELECTOR);
   if (!icon) return "blitz";
@@ -496,14 +524,26 @@ function getTimeControl() {
 function timeControlFromLabel(label) {
   const text = (label || "").trim().toLowerCase();
   if (!text) return "";
-  if (/day/.test(text) || text === "daily") return "daily";
-  if (/^(bullet|blitz|rapid)$/.test(text)) return text;
+  if (/day|daily/.test(text)) return "daily";
+  if (text === "live") return "blitz";
+  if (/^(bullet|blitz|rapid|classical)$/.test(text)) return text;
   const minutes = parseFloat(text);
   if (Number.isNaN(minutes)) return "";
   const unit = /sec/.test(text) ? 1 / 60 : 1;
   const total = minutes * unit;
   if (total < 3) return "bullet";
   return total < 10 ? "blitz" : "rapid";
+}
+
+function timeControlForRating(rating, fallback = getTimeControl()) {
+  const ratingType = rating?.closest("[rating-type]")?.getAttribute("rating-type")?.toLowerCase();
+  if (ratingType && /^(bullet|blitz|rapid|daily|classical)$/.test(ratingType)) return ratingType;
+
+  const icon = rating?.closest(".rating-score-component")?.querySelector(".rating-score-icon");
+  const iconTimeControl = [...(icon?.classList || [])]
+    .map((className) => className.match(/^svg-color-icon-(bullet|blitz|rapid|daily)$/)?.[1])
+    .find(Boolean);
+  return iconTimeControl || fallback;
 }
 
 function calculateTier(ratingNumber, timeControl = getTimeControl()) {
@@ -514,9 +554,18 @@ function calculateTier(ratingNumber, timeControl = getTimeControl()) {
 
 // Vue pages (e.g. animated numbers) retain their text node; replacing it would lose later updates.
 function setElementText(element, text) {
-  const only = element.childNodes.length === 1 && element.firstChild.nodeType === Node.TEXT_NODE;
-  if (only) element.firstChild.nodeValue = text;
-  else element.textContent = text;
+  const childNodes = [...element.childNodes];
+  const textNodes = childNodes.filter((node) => node.nodeType === Node.TEXT_NODE);
+  const onlyTextAndComments = childNodes.length > 0
+    && childNodes.every((node) => node.nodeType === Node.TEXT_NODE || node.nodeType === Node.COMMENT_NODE);
+  if (onlyTextAndComments && textNodes.length) {
+    textNodes[0].nodeValue = text;
+    textNodes.slice(1).forEach((node) => {
+      node.nodeValue = "";
+    });
+  } else {
+    element.textContent = text;
+  }
 }
 
 // mask: "zen" replaces the rating with "?", "tier" with the tier, and "" restores the original.
@@ -546,8 +595,9 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   if (mask === "zen") {
     desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
   } else if (mask === "tier") {
-    const ratingNumber = parseInt(originalRating.replace(/\D/g, ""), 10);
-    if (ratingNumber > 0) {
+    const ratingValue = originalRating.replace(/,/g, "").match(/\d+(?:\.\d+)?/)?.[0];
+    const ratingNumber = Number(ratingValue);
+    if (Number.isFinite(ratingNumber) && ratingNumber > 0) {
       desiredRating = originalRating.replace(/\d[\d,.]*/, calculateTier(ratingNumber, timeControl));
     }
   }
@@ -559,10 +609,11 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
 }
 
 function updateRatingMask(row, mask, preserveDisplayed = false) {
-  setRatingMask(row.querySelector(RATING_SELECTOR), mask, getTimeControl(), preserveDisplayed);
+  const rating = row.querySelector(RATING_SELECTOR);
+  setRatingMask(rating, mask, timeControlForRating(rating), preserveDisplayed);
 }
 
-// Profiles, stats, and game archive: only outside game player rows.
+// Apply tiers to rating surfaces outside the game player rows handled by applyRow.
 function applyTierPages(enabled) {
   const mask = enabled ? "tier" : "";
 
@@ -583,6 +634,58 @@ function applyTierPages(enabled) {
     if (value && /^(highest rating|lowest rating|best win)$/i.test(label.textContent.trim())) {
       setRatingMask(value, mask, statsTimeControl);
     }
+  }
+
+  for (const table of document.querySelectorAll(MASTER_RATING_TABLE_SELECTOR)) {
+    const headers = table.querySelector("thead tr")?.children;
+    if (!headers) continue;
+    for (const row of table.querySelectorAll("tbody tr")) {
+      for (const cell of row.querySelectorAll("td.master-players-rating-rating-col")) {
+        const columnIndex = [...row.children].indexOf(cell);
+        const header = headers[columnIndex];
+        const label = header?.querySelector(".ratings-table-header span")?.textContent
+          || header?.querySelector(".master-players-rating-mobile-only")?.textContent
+          || header?.textContent;
+        const timeControl = timeControlFromLabel(label);
+        const rating = cell.querySelector("span");
+        if (timeControl && rating) setRatingMask(rating, mask, timeControl);
+      }
+    }
+  }
+
+  for (const score of document.querySelectorAll(LEADERBOARD_INDEX_SCORE_SELECTOR)) {
+    const section = score.closest("section[data-id]");
+    const timeControl = timeControlFromLabel(section?.getAttribute("data-id")
+      || section?.querySelector(".leaderboard-index-title")?.textContent) || getTimeControl();
+    setRatingMask(score, mask, timeControl);
+  }
+
+  for (const row of document.querySelectorAll(LEADERBOARD_ROW_SELECTOR)) {
+    const username = row.querySelector(USERNAME_SELECTOR);
+    const ratingCell = username?.closest("td")?.nextElementSibling;
+    const rating = ratingCell?.querySelector("a") || ratingCell;
+    if (rating) setRatingMask(rating, mask, getTimeControl());
+  }
+
+  document.querySelectorAll(MEMBERSHIP_RATING_SELECTOR)
+    .forEach((rating) => setRatingMask(rating, mask, getTimeControl()));
+
+  for (const header of document.querySelectorAll(FRIENDS_HEADER_SELECTOR)) {
+    const label = (header.querySelector(FRIENDS_HEADER_NAME_SELECTOR) || header).textContent.trim();
+    const timeControl = timeControlFromLabel(label);
+    const list = header.nextElementSibling;
+    if (!timeControl || !list?.matches(FRIENDS_LIST_SELECTOR)) continue;
+    for (const item of list.querySelectorAll(FRIENDS_ITEM_SELECTOR)) {
+      const rating = item.querySelector(FRIENDS_SCORE_SELECTOR);
+      if (rating) setRatingMask(rating, mask, timeControl);
+    }
+  }
+
+  for (const userBlock of document.querySelectorAll(".cc-user-block-component")) {
+    if (userBlock.closest(`${PLAYER_ROW_SELECTOR}, ${HISTORY_ROW_SELECTOR}`)) continue;
+    if (!userBlock.querySelector(USERNAME_SELECTOR)) continue;
+    const rating = userBlock.querySelector(RATING_SELECTOR);
+    if (rating) setRatingMask(rating, mask, timeControlForRating(rating));
   }
 }
 
