@@ -53,7 +53,7 @@ const TIER_LIMITS = {
   blitz: [200, 280, 350, 415, 480, 545, 620, 695, 770, 860, 955, 1070, 1145, 1230, 1340, 1475, 1540, 1630, 1725, 1850, 1900, 1975, 2055, 2185, 2300, 2400, 2575, 2735, 2800, 2950],
   rapid: [220, 305, 380, 440, 510, 570, 640, 715, 785, 865, 950, 1055, 1120, 1200, 1300, 1430, 1495, 1570, 1665, 1810, 1860, 1915, 1995, 2065, 2115, 2190, 2285, 2365, 2500, 2700]
 };
-// Ratings replaced on profile pages (the time control is shown in the name or game row).
+// Profile overview ratings; the time control is shown in the name or game row.
 const OVERVIEW_ITEM_SELECTOR = ".overview-stats-item-info";
 const OVERVIEW_RATING_SELECTOR = ".overview-stats-item-rating";
 const HISTORY_ROW_SELECTOR = ".game-history-games-row";
@@ -104,7 +104,12 @@ let applyTimer;
 let dailyGameState;
 let dailyGameWriteQueue = Promise.resolve();
 const rankProgress = new Map();
+const observedOverviewItems = new Set();
+const overviewResizeObserver = typeof ResizeObserver === "function"
+  ? new ResizeObserver(() => scheduleApply())
+  : null;
 let currentRankPlayer;
+if (!overviewResizeObserver) window.addEventListener("resize", scheduleApply);
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -722,7 +727,74 @@ function restoreOverviewRankTooltip(rating) {
   delete rating.dataset.ceTierTooltip;
 }
 
-// mask: "zen" replaces the rating with "?", "tier" with the tier (or a profile tooltip), and "" restores the original.
+// Measure the emblem and full rank off-screen so the profile overview never truncates the label.
+function overviewRankFits(rating, item, rankText, rank) {
+  const style = getComputedStyle(rating);
+  const itemStyle = getComputedStyle(item);
+  const rect = item.getBoundingClientRect();
+  if (!rect.width) return true;
+
+  const availableWidth = rect.width - [
+    itemStyle.paddingLeft,
+    itemStyle.paddingRight,
+    itemStyle.borderLeftWidth,
+    itemStyle.borderRightWidth,
+    style.marginLeft,
+    style.marginRight
+  ].reduce((total, value) => total + (Number.parseFloat(value) || 0), 0);
+  const measurement = rating.cloneNode(false);
+  measurement.removeAttribute("id");
+  measurement.removeAttribute("style");
+  measurement.setAttribute("aria-hidden", "true");
+  measurement.textContent = rankText;
+  measurement.dataset.ceRankIcon = rank;
+
+  const measurementStyles = {
+    position: "fixed",
+    left: "-10000px",
+    top: "0",
+    display: "inline-block",
+    width: "max-content",
+    minWidth: "0",
+    maxWidth: "none",
+    boxSizing: "content-box",
+    padding: "0",
+    border: "0",
+    margin: "0",
+    whiteSpace: "nowrap",
+    visibility: "hidden",
+    pointerEvents: "none"
+  };
+  for (const [property, value] of Object.entries(measurementStyles)) {
+    measurement.style.setProperty(property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`), value, "important");
+  }
+  for (const property of ["font", "letter-spacing", "word-spacing", "text-transform", "direction", "writing-mode"]) {
+    const value = style.getPropertyValue(property);
+    if (value) measurement.style.setProperty(property, value, "important");
+  }
+
+  (document.body || document.documentElement).append(measurement);
+  const rankWidth = measurement.getBoundingClientRect().width;
+  measurement.remove();
+  return rankWidth <= availableWidth;
+}
+
+function observeOverviewItems(items) {
+  if (!overviewResizeObserver) return;
+  const currentItems = new Set(items);
+  for (const item of observedOverviewItems) {
+    if (currentItems.has(item)) continue;
+    overviewResizeObserver.unobserve(item);
+    observedOverviewItems.delete(item);
+  }
+  for (const item of currentItems) {
+    if (observedOverviewItems.has(item)) continue;
+    overviewResizeObserver.observe(item);
+    observedOverviewItems.add(item);
+  }
+}
+
+// mask: "zen" replaces the rating with "?", "tier" with the rank (or Elo if the profile label does not fit), and "" restores the original.
 function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   if (!rating) return;
   const isOverviewRating = rating.matches(OVERVIEW_RATING_SELECTOR);
@@ -760,8 +832,15 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
     const ratingNumber = Number(ratingText?.replace(/,/g, ""));
     if (Number.isFinite(ratingNumber) && ratingNumber > 0) {
       const tier = calculateTier(ratingNumber, timeControl);
-      if (isOverviewRating) setOverviewRankTooltip(rating, tier);
-      else {
+      if (isOverviewRating) {
+        setOverviewRankTooltip(rating, tier);
+        const rankText = originalRating.replace(/\d[\d,.]*/, tier);
+        const overviewItem = rating.closest(OVERVIEW_ITEM_SELECTOR);
+        if (overviewItem && overviewRankFits(rating, overviewItem, rankText, tier)) {
+          desiredRating = rankText;
+          rankIcon = tier;
+        }
+      } else {
         const tierLabel = tier === TIER_TOP_LABEL ? `${tier} · ${ratingText}` : tier;
         desiredRating = originalRating.replace(/\d[\d,.]*/, tierLabel);
         rankIcon = tier;
@@ -795,11 +874,16 @@ function updateGameOverRankCard(rating, enabled) {
 // Apply tiers to rating surfaces outside the game player rows handled by applyRow.
 function applyTierPages(enabled) {
   const mask = enabled ? "tier" : "";
+  const overviewItems = [];
 
   for (const item of document.querySelectorAll(OVERVIEW_ITEM_SELECTOR)) {
     const timeControl = timeControlFromLabel(item.querySelector(".overview-stats-item-name")?.textContent);
-    if (timeControl) setRatingMask(item.querySelector(OVERVIEW_RATING_SELECTOR), mask, timeControl);
+    const rating = item.querySelector(OVERVIEW_RATING_SELECTOR);
+    if (!timeControl || !rating) continue;
+    setRatingMask(rating, mask, timeControl);
+    if (enabled) overviewItems.push(item);
   }
+  observeOverviewItems(overviewItems);
 
   for (const row of document.querySelectorAll(HISTORY_ROW_SELECTOR)) {
     const timeControl = timeControlFromLabel(row.querySelector(".game-icon-label")?.textContent) || getTimeControl();
