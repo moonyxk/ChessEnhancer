@@ -4,6 +4,17 @@ const previewStyle = document.createElement("style");
 previewStyle.textContent = window.__chessEnhancerRankIcons.cssRules();
 document.head.append(previewStyle);
 
+const gallery = document.querySelector("#rank-gallery");
+for (const label of window.__chessEnhancerRankIcons.labels) {
+  const tile = document.createElement("div");
+  tile.className = "rank-tile";
+  tile.append(window.__chessEnhancerRankIcons.element(label));
+  const name = document.createElement("span");
+  name.textContent = label;
+  tile.append(name);
+  gallery.append(tile);
+}
+
 function setRating(rating, rank) {
   rating.textContent = rank;
   rating.dataset.ceRankIcon = rank;

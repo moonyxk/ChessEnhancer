@@ -145,6 +145,10 @@ h2 { margin: 0; font-size: 16px; }
 .preview-button:hover { transform: translateY(-1px); border-color: #c9b8ff; background: rgb(118 95 174 / 28%); }
 .preview-button:focus-visible { outline: 2px solid #c9b8ff; outline-offset: 3px; }
 .preview-button span { color: #c9b8ff; font-size: 18px; }
+.gallery-card { margin-top: 18px; }
+.rank-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.rank-tile { display: grid; justify-items: center; gap: 6px; padding: 12px 6px 10px; border: 1px solid #393c4a; border-radius: 12px; background: #171a23; color: #d8d6e4; font-size: 12px; font-weight: 700; text-align: center; }
+.rank-tile svg { width: 72px; height: 72px; }
 .page-note { margin: 22px 0 0; color: #8e91a0; font-size: 11px; text-align: center; }
 @media (max-width: 720px) {
   .page { width: min(520px, calc(100% - 28px)); padding-top: 36px; }
