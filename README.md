@@ -29,7 +29,7 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 
 ## Tier display
 
-In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the rating is replaced by a tier, for example a Rapid rating of `(1500)` → `(💎 Diamond II)`. The top rank also shows the rating beside it, for example `✨ Supreme Champion ✨ · 2,950`. This applies to:
+In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the rating is replaced by a tier, for example a Rapid rating of `(1500)` → `(💎 Diamond II)`. The top rank also shows the rating beside it, for example `✨ Supreme Champion ✨ · 2,950`; on profile overview cards, it shortens to `✨ SC` when the full label would overflow, keeping the rating visible. This applies to:
 
 - player rows in games (including games against bots),
 - finished-game ratings on `/game/live/…`,
