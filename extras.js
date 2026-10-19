@@ -19,6 +19,7 @@
     defaultCursor: false,
     reloadButton: false,
     autoReload: false,
+    fullHeightBoard: false,
     hideClutter: false,
     friendsScore: false,
     sessionMode: false,
@@ -966,9 +967,27 @@
   const AUTO_RELOAD_KEY = "ceAutoReloadAt";
   const AUTO_RELOAD_COOLDOWN_MS = 30000;
   const isHomePath = () => /^\/home\/?$/.test(location.pathname) || location.pathname === "/";
+  let navCollapsed = false;
+  let fullHeightKey = "";
 
   function streamsTick() {
     setStyle("streams", settings.hideStreams && isHomePath() ? STREAMS_CSS : "");
+    // chess.com sizes the board in JS, so it needs a resize event to pick up the new layout.
+    const key = `${settings.fullHeightBoard}|${innerHeight}`;
+    if (key !== fullHeightKey) {
+      fullHeightKey = key;
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 150);
+    }
+    if (!settings.fullHeightBoard) {
+      navCollapsed = false;
+    } else if (!navCollapsed) {
+      const nav = document.querySelector(".nav-component");
+      if (nav) {
+        nav.classList.add("collapsed");
+        document.body.classList.add("nav-collapsed");
+        navCollapsed = true;
+      }
+    }
   }
 
   function reloadTick() {
@@ -1006,6 +1025,7 @@
     hideAboutMe: ["aboutme", `#user-popover, .floating-modal-component { display: none !important; } [data-test-element="user-tagline-username"] { pointer-events: none !important; user-select: none !important; }`],
     hideChat: ["chat", `.resizable-chat-area-content, .chat-scroll-area-component { opacity: 0 !important; user-select: none !important; pointer-events: none !important; }`],
     hideChatWarning: ["chatwarning", ".console-message-gold { display: none !important; }"],
+    fullHeightBoard: ["fullheight", `body { --gutter: 5px !important; --modifiedBoardWidth: 99999px !important; --boardControlsHeight: 20px !important; --boardControlsWidth: 25px !important; height: 100vh; box-sizing: border-box; grid-template-rows: [top] calc(100vh - 10px) [bottom] auto; overscroll-behavior: none !important; } .resize::before { display: none; }`],
     defaultCursor: ["cursor", "wc-chess-board, wc-chess-board *, chess-board, chess-board *, .board, .board *, .piece, .hint, .capture-hint, .highlight { cursor: default !important; }"],
     resignConfirm: ["resign", RESIGN_CSS],
     lifetimeScore: ["lifetime", LIFETIME_CSS],

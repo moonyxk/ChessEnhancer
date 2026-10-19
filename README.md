@@ -32,7 +32,7 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 The **Comfort** tab offers local page cleanup and convenience switches (all stored locally):
 
 - **Resign confirmation**: the Resign button turns red and asks “Really?” instead of the native popup; a second click resigns.
-- **Page cleanup**: hide streams on the home page, suppress the “About me” hover card, hide the game chat or only its “Do not start a game unless …” warning, and keep the normal cursor over pieces.
+- **Page cleanup**: hide streams on the home page, suppress the “About me” hover card, hide the game chat or only its “Do not start a game unless …” warning, keep the normal cursor over pieces, and stretch the board to the full window height (collapsing the left navigation).
 - **Connection**: add a “Click to Reload” button to the “refresh the page” alert, or reload automatically (at most once every 30 seconds).
 
 ## Tier display

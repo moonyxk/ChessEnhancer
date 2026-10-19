@@ -19,6 +19,7 @@ const EXTRAS_DEFAULTS = {
   defaultCursor: false,
   reloadButton: false,
   autoReload: false,
+  fullHeightBoard: false,
   hideClutter: false,
   friendsScore: false,
   sessionMode: false,
@@ -584,6 +585,7 @@ const TEMPLATE = `
             ${extraRow("hideChat", "Hide chat", "Hides the game chat area.")}
             ${extraRow("hideChatWarning", "Hide chat warning", "Hides the “Do not start a game unless …” chat message.")}
             ${extraRow("defaultCursor", "Normal cursor on pieces", "Disables the hand cursor when hovering over pieces.")}
+            ${extraRow("fullHeightBoard", "Full-height board", "Stretches the board to the full window height and collapses the left navigation.")}
           </section>
           <section class="card">
             <h3 class="card-title">Connection</h3>

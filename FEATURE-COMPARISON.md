@@ -7,13 +7,13 @@ ZEN and the related features for hiding or replacing names and ratings are exclu
 These features from **ChessHelper** are not yet available in ChessEnhancer:
 
 1. Customize themes, fonts, chess pieces, and boards
-5. Set the board to a fixed full height
 6. Enlarge coordinates or show them on every square
 
 ## Already imported
 
 From **ChessHelper**:
 
+- Full-height board
 - Hide streams on the home page
 - Suppress the “About me” pop-up
 - Hide chat and the “Do not start a game unless …” chat warning
