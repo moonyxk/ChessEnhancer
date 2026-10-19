@@ -7,7 +7,8 @@ document.querySelector("#show-minor").addEventListener("click", () => {
     kind: "minor",
     oldRank: "💎 Diamond II",
     newRank: "💎 Diamond III",
-    anchor: document.querySelector("#minor-rating")
+    anchor: document.querySelector("#minor-rating"),
+    container: document.querySelector("#mock-game-over")
   });
 });
 

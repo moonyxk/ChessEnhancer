@@ -157,7 +157,7 @@ const STYLES = `
 .minor {
   position: fixed;
   display: flex;
-  min-width: 220px;
+  min-width: 180px;
   max-width: min(300px, calc(100vw - 16px));
   align-items: center;
   gap: 10px;
@@ -281,9 +281,12 @@ function makeMajorStage(root, oldRank, newRank) {
   return stage;
 }
 
-function makeMinorStage(root, oldRank, newRank, anchor) {
+function makeMinorStage(root, oldRank, newRank, anchor, container) {
+  if (!(container instanceof Element) || !container.contains(anchor)) return null;
+
   const rect = anchor.getBoundingClientRect();
-  if (!rect.width && !rect.height) return null;
+  const containerRect = container.getBoundingClientRect();
+  if ((!rect.width && !rect.height) || !containerRect.width || !containerRect.height) return null;
 
   const stage = document.createElement("div");
   stage.className = "stage stage-minor";
@@ -309,24 +312,31 @@ function makeMinorStage(root, oldRank, newRank, anchor) {
   addText(transition, "span", "minor-arrow", "→");
   addText(transition, "strong", "minor-new", newRank);
 
-  const width = Math.min(300, Math.max(180, window.innerWidth - 16));
+  const width = Math.min(300, containerRect.width - 16, window.innerWidth - 16);
+  if (width < 180) return null;
+  const minLeft = containerRect.left + 8;
+  const maxLeft = Math.max(minLeft, containerRect.right - width - 8);
   const left = Math.min(
-    Math.max(8, rect.left + rect.width / 2 - width / 2),
-    Math.max(8, window.innerWidth - width - 8)
+    Math.max(minLeft, rect.left + rect.width / 2 - width / 2),
+    maxLeft
   );
-  const top = rect.top >= 64 ? rect.top - 56 : Math.min(rect.bottom + 8, window.innerHeight - 54);
+  let top = rect.top - 56;
+  if (top < containerRect.top + 8) top = rect.bottom + 8;
+  top = Math.min(Math.max(containerRect.top + 8, top), Math.max(containerRect.top + 8, containerRect.bottom - 62));
   badge.style.width = `${width}px`;
   badge.style.left = `${left}px`;
-  badge.style.top = `${Math.max(8, top)}px`;
+  badge.style.top = `${top}px`;
   return stage;
 }
 
-function showRankUp({ kind, oldRank, newRank, anchor = null } = {}) {
+function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } = {}) {
   if (kind !== "minor" && kind !== "major") throw new TypeError("Unknown rank-up animation type.");
   if (typeof oldRank !== "string" || typeof newRank !== "string") {
     throw new TypeError("Rank-up animations require old and new rank labels.");
   }
-  if (kind === "minor" && (!(anchor instanceof Element) || !anchor.isConnected)) return;
+  if (kind === "minor"
+    && (!(anchor instanceof Element) || !anchor.isConnected
+      || !(container instanceof Element) || !container.isConnected || !container.contains(anchor))) return;
 
   closeCurrentAnimation();
 
@@ -339,7 +349,7 @@ function showRankUp({ kind, oldRank, newRank, anchor = null } = {}) {
 
   const stage = kind === "major"
     ? makeMajorStage(shadow, oldRank, newRank)
-    : makeMinorStage(shadow, oldRank, newRank, anchor);
+    : makeMinorStage(shadow, oldRank, newRank, anchor, container);
   if (!stage) return;
 
   (document.documentElement || document.body).append(host);

@@ -500,7 +500,7 @@ const TEMPLATE = `
             <details class="more">
               <summary>How tiers work</summary>
               <p>Replaces ratings in games, profiles, stats, rating tables, leaderboards, member lists, Friends, and the game archive. Rating changes and history charts are hidden. Tiers use the rating distribution (July 2026) and time control.</p>
-              <p>Your rating is also checked during a game. Rank steps within one tier use a compact animation by the rating; crossing into another tier uses a full-screen animation. These effects work even when tier display is off. Use Preview to see both.</p>
+              <p>At game over, rank steps within one tier animate only inside the modal beside your rating; crossing into another tier uses a full-screen animation. These effects work even when tier display is off. On /game/live/, Tier / Rank also replaces the modal rating with your rank. Use Preview to see both animations.</p>
             </details>
           </article>
           <article class="card">

@@ -58,6 +58,8 @@ const OVERVIEW_ITEM_SELECTOR = ".overview-stats-item-info";
 const OVERVIEW_RATING_SELECTOR = ".overview-stats-item-rating";
 const HISTORY_ROW_SELECTOR = ".game-history-games-row";
 const RANK_UP_RESULT_SELECTOR = ".player-game-over-component";
+const GAME_OVER_MODAL_SELECTOR = ".board-modal-container-container";
+const GAME_OVER_RATING_SELECTOR = ".game-over-stat-card-rating .game-over-stat-card-value";
 const HISTORY_RATING_SELECTOR = '[data-test-element="user-tagline-rating"], [class*="cc-user-rating-"]';
 const STATS_HEADER_RATING_SELECTOR = ".type-header-rating";
 const STATS_DETAIL_ITEM_SELECTOR = ".stats-details-item-component";
@@ -75,6 +77,8 @@ const TIER_WATCH_SELECTOR = [
   OVERVIEW_ITEM_SELECTOR,
   HISTORY_ROW_SELECTOR,
   RANK_UP_RESULT_SELECTOR,
+  GAME_OVER_MODAL_SELECTOR,
+  GAME_OVER_RATING_SELECTOR,
   STATS_HEADER_RATING_SELECTOR,
   STATS_DETAIL_ITEM_SELECTOR,
   MASTER_RATING_TABLE_SELECTOR,
@@ -100,6 +104,7 @@ let applyTimer;
 let dailyGameState;
 let dailyGameWriteQueue = Promise.resolve();
 const rankProgress = new Map();
+let currentRankPlayer;
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -267,6 +272,7 @@ function addStyles() {
     .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
     .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
     .ce-daily-limit-hidden { display: none !important; }
+    .${TIER_ROOT_CLASS} .game-over-stat-card-rating .game-over-stat-card-delta,
     .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
     .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component,
     .${TIER_ROOT_CLASS} .player-game-over-component .rating-score-change,
@@ -542,8 +548,11 @@ function timeControlForRating(rating, fallback = getTimeControl()) {
   const ratingType = rating?.closest("[rating-type]")?.getAttribute("rating-type")?.toLowerCase();
   if (ratingType && /^(bullet|blitz|rapid|daily|classical)$/.test(ratingType)) return ratingType;
 
-  const icon = rating?.closest(".rating-score-component")?.querySelector(".rating-score-icon");
-  const iconTimeControl = [...(icon?.classList || [])]
+  const ratingIcon = rating?.closest(".rating-score-component")?.querySelector(".rating-score-icon");
+  const gameOverIcon = rating?.closest(".game-over-stat-card-rating")
+    ?.querySelector(".svg-color-icon-bullet, .svg-color-icon-blitz, .svg-color-icon-rapid, .svg-color-icon-daily");
+  const iconTimeControl = [ratingIcon, gameOverIcon]
+    .flatMap((icon) => [...(icon?.classList || [])])
     .map((className) => className.match(/^svg-color-icon-(bullet|blitz|rapid|daily)$/)?.[1])
     .find(Boolean);
   return iconTimeControl || fallback;
@@ -572,37 +581,43 @@ function readRatingNumber(rating) {
 
 function trackRankUp(rows, zen) {
   const ownRow = rows.find((row) => row.closest(".board-layout-bottom"));
-  if (!ownRow) return;
+  const usernameElement = ownRow ? getRowUsernameElement(ownRow) : null;
+  const ownUsername = normalizeUsername(usernameElement ? getOriginalUsername(usernameElement) : "");
+  const boardRating = ownRow?.querySelector(RATING_SELECTOR) || null;
+  const boardTimeControl = boardRating
+    ? timeControlForRating(boardRating)
+    : currentRankPlayer?.timeControl || getTimeControl();
+  if (ownUsername && boardRating && boardRating.dataset.chessEnhancer !== "rating") {
+    currentRankPlayer = { username: ownUsername, timeControl: boardTimeControl };
+  }
 
-  const usernameElement = getRowUsernameElement(ownRow);
-  const username = normalizeUsername(usernameElement ? getOriginalUsername(usernameElement) : "");
+  const gameOverRatingCandidate = document.querySelector(GAME_OVER_RATING_SELECTOR);
+  const gameOverModal = gameOverRatingCandidate?.closest(GAME_OVER_MODAL_SELECTOR) || null;
+  const gameOverRating = gameOverModal ? gameOverRatingCandidate : null;
+  const username = ownUsername || (gameOverRating ? currentRankPlayer?.username : "");
   if (!username) return;
 
-  const boardRating = ownRow.querySelector(RATING_SELECTOR);
-  let rating = boardRating;
-  for (const resultRow of document.querySelectorAll(RANK_UP_RESULT_SELECTOR)) {
-    const resultUsername = resultRow.querySelector(USERNAME_SELECTOR);
-    if (normalizeUsername(resultUsername ? getOriginalUsername(resultUsername) : "") !== username) continue;
-    const resultRating = resultRow.querySelector(RATING_SELECTOR);
-    if (resultRating && resultRating.dataset.chessEnhancer !== "rating") {
-      rating = resultRating;
-      break;
-    }
-  }
-
-  const boardTimeControl = timeControlForRating(boardRating);
-  const timeControl = timeControlForRating(rating, boardTimeControl);
+  const timeControl = gameOverRating
+    ? timeControlForRating(gameOverRating, currentRankPlayer?.timeControl || boardTimeControl)
+    : boardTimeControl;
+  const rating = gameOverRating || boardRating;
   const key = `${username}:${timeControl}`;
-  if (!rating || rating.dataset.chessEnhancer === "rating") {
-    rankProgress.delete(key);
-    return;
-  }
+  if (!rating || rating.dataset.chessEnhancer === "rating") return;
 
   const ratingNumber = readRatingNumber(rating);
   if (!ratingNumber) return;
 
   const current = rankInfo(ratingNumber, timeControl);
   const previous = rankProgress.get(key);
+  if (!gameOverRating) {
+    if (!previous) rankProgress.set(key, { rating: ratingNumber, ...current });
+    return;
+  }
+  if (!previous) {
+    rankProgress.set(key, { rating: ratingNumber, ...current });
+    return;
+  }
+
   const customPlayer = findCustomPlayer(username);
   const customRating = customPlayer?.rating !== "" && customPlayer?.rating != null;
   const ownRatingHidden = zenAppliesTo(zen.rating, true);
@@ -612,13 +627,13 @@ function trackRankUp(rows, zen) {
     && !customRating
     && !ownRatingHidden) {
     const kind = current.family === previous.family ? "minor" : "major";
-    const anchor = boardRating || rating;
     if (typeof window.__chessEnhancerRankUp?.show === "function") {
       window.__chessEnhancerRankUp.show({
         kind,
         oldRank: previous.rank,
         newRank: current.rank,
-        anchor
+        anchor: rating,
+        container: kind === "minor" ? gameOverModal : null
       });
     } else {
       console.error("ChessEnhancer: Rank-up animations are unavailable.");
@@ -702,6 +717,9 @@ function applyTierPages(enabled) {
     const timeControl = timeControlFromLabel(row.querySelector(".game-icon-label")?.textContent) || getTimeControl();
     row.querySelectorAll(HISTORY_RATING_SELECTOR).forEach((rating) => setRatingMask(rating, mask, timeControl));
   }
+
+  document.querySelectorAll(GAME_OVER_RATING_SELECTOR)
+    .forEach((rating) => setRatingMask(rating, mask, timeControlForRating(rating)));
 
   const statsTimeControl = getTimeControl();
   document.querySelectorAll(STATS_HEADER_RATING_SELECTOR).forEach((rating) => setRatingMask(rating, mask, statsTimeControl));

@@ -26,11 +26,11 @@
           <span class="step">01</span>
           <div>
             <h2>Low rank up</h2>
-            <p>A quick glow appears beside the rating, without covering the game.</p>
+            <p>A quick glow appears inside the game-over modal beside your rating.</p>
           </div>
         </div>
-        <div class="game-preview">
-          <div class="game-topbar"><span>RAPID · GAME VIEW</span><span class="live-dot">● LIVE</span></div>
+        <div class="game-preview" id="mock-game-over">
+          <div class="game-topbar"><span>RAPID · GAME OVER</span><span class="result-tag">VICTORY</span></div>
           <div class="board-preview" aria-hidden="true">
             <span>♜</span><span></span><span>♝</span><span></span>
             <span></span><span>♟</span><span></span><span>♞</span>
@@ -40,7 +40,7 @@
           <div class="player-preview">
             <span class="avatar">♙</span>
             <span class="player-copy"><strong>You</strong><small>Local player</small></span>
-            <span class="rating" id="minor-rating"><small>RATING</small><strong>💎 Diamond II</strong></span>
+            <span class="rating"><small>RATING</small><strong class="game-over-stat-card-value" id="minor-rating">💎 Diamond II</strong></span>
           </div>
         </div>
         <button class="preview-button" id="show-minor" type="button">Preview low rank up <span aria-hidden="true">↗</span></button>
