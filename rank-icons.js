@@ -2,7 +2,7 @@
 if (window.__chessEnhancerRankIcons) return;
 
 // Original vector emblems, one unique icon per rank (28 tiered ranks + 3 champion titles).
-// Tiered ranks share a family emblem and show 1-4 chevrons for levels I-IV; champion titles have their own emblem.
+// Tiered ranks share a family emblem; levels I-IV add progressively richer ornaments (ring, side gems, rays, crest gem); champion titles have their own emblem.
 const LEVELS = ["I", "II", "III", "IV"];
 const LEVEL_PATTERN = /^(.+) (I|II|III|IV)$/;
 const FAMILIES = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "Legendary"];
@@ -87,15 +87,18 @@ const EMBLEMS = {
     <polygon points="${regular(6, 20)}" fill="url(#${p}h)" stroke="${c.l}" stroke-opacity=".6"/>
     <polygon points="${regular(6, 12)}" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1"/>
     <polygon points="${regular(6, 27)}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".8" transform="scale(.93)"/>
-    <circle r="3.4" fill="${c.a}" stroke="${c.d}" stroke-width=".8"/>`,
+    ${Array.from({ length: 6 }, (_, i) => { const [x, y] = polar(23.5, -90 + i * 60); return `<circle cx="${round(x)}" cy="${round(y)}" r="1.6" fill="${c.a}" stroke="${c.d}" stroke-width=".6"/>`; }).join("")}
+    <polygon points="${star(6, 9, 5.5)}" fill="${c.l}" fill-opacity=".55" stroke="${c.d}" stroke-width=".6"/>
+    <circle r="4" fill="${c.a}" stroke="${c.d}" stroke-width=".8"/><circle r="1.5" fill="${c.d}"/>`,
   Silver: (p, c) => shield(p, c),
   Gold: (p, c) => `
     <path d="${WING}" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1.2" stroke-linejoin="round"/>
     <path d="${WING}" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1.2" stroke-linejoin="round" transform="scale(-1 1)"/>
     <path d="M-17 -6 C-23 -9 -27 -10 -31 -10 M-17 -1 C-22 -3 -25 -3 -27 -2" fill="none" stroke="${c.d}" stroke-opacity=".55" stroke-width=".9" stroke-linecap="round"/>
     <path d="M17 -6 C23 -9 27 -10 31 -10 M17 -1 C22 -3 25 -3 27 -2" fill="none" stroke="${c.d}" stroke-opacity=".55" stroke-width=".9" stroke-linecap="round"/>
+    <path d="M-20 3 C-24 3 -27 2 -30 -1 M-19 7 C-22 8 -25 8 -28 6 M20 3 C24 3 27 2 30 -1 M19 7 C22 8 25 8 28 6" fill="none" stroke="${c.d}" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>
     ${shield(p, c, 0.84)}`,
-  Platinum: (p, c) => `${sword(p, c, -38)}${sword(p, c, 38)}<g transform="translate(0 1)">${shield(p, c, 0.56)}</g>`,
+  Platinum: (p, c) => `${sword(p, c, -38)}${sword(p, c, 38)}<g transform="translate(0 1)">${shield(p, c, 0.56)}</g><polygon points="-6,-27 6,-27 3,-31 -3,-31" fill="${c.a}" stroke="${c.d}" stroke-width=".6"/>`,
   Diamond: (p, c) => `
     <g stroke="${c.d}" stroke-width="1.1" stroke-linejoin="round">
       <polygon points="-26,-6 -12,-20 -8,-6" fill="${c.m}"/>
@@ -110,11 +113,15 @@ const EMBLEMS = {
   Champion: (p, c) => `
     <circle r="27" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1.5"/>
     <circle r="21.5" fill="url(#${p}h)" stroke="${c.l}" stroke-opacity=".6"/>
-    <g transform="translate(0 -1) scale(.9)">${crown(`url(#${p}k)`, c.d)}</g>`,
+    <circle r="24.5" fill="none" stroke="${c.a}" stroke-opacity=".7" stroke-width=".8" stroke-dasharray="1.6 2.2"/>
+    <path d="M-17 14 C-24 6 -24 -6 -17 -14 M17 14 C24 6 24 -6 17 -14" fill="none" stroke="${c.l}" stroke-width="2" stroke-linecap="round" stroke-opacity=".8"/>
+    <g transform="translate(0 -1) scale(.9)">${crown(`url(#${p}k)`, c.d)}</g>
+    <polygon points="${star(5, 3.4, 1.4)}" transform="translate(0 17)" fill="${c.a}" stroke="${c.d}" stroke-width=".5"/>`,
   Legendary: (p, c) => `
     <polygon points="${star(8, 29, 15)}" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1.4" stroke-linejoin="round"/>
     <polygon points="${star(8, 22, 11, -67.5)}" fill="url(#${p}h)" stroke="${c.l}" stroke-opacity=".55"/>
-    <circle r="12" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1.2"/>
+    <path d="${Array.from({ length: 8 }, (_, i) => { const [x, y] = polar(22, -90 + i * 45); return `M0 0 L${round(x)} ${round(y)}`; }).join(" ")}" stroke="${c.d}" stroke-opacity=".4" stroke-width=".8"/>
+    <circle r="12" fill="url(#${p}g)" stroke="${c.d}" stroke-width="1.2"/><circle r="9.5" fill="none" stroke="${c.a}" stroke-opacity=".7" stroke-width=".7"/>
     <polygon points="0,-8 6,0 0,8 -6,0" fill="${c.a}" stroke="${c.d}" stroke-width=".9" stroke-linejoin="round"/>
     <polygon points="0,-8 6,0 0,0" fill="#fff" fill-opacity=".5"/>`,
   "Legendary Champion": (p, c) => `
@@ -140,28 +147,44 @@ function parse(label) {
   return null;
 }
 
-function chevrons(c, level) {
-  let paths = "";
-  for (let index = 0; index < level; index += 1) {
-    const y = 61 - index * 3.7;
-    paths += `M-7.5 ${round(y)} L0 ${round(y - 4.6)} L7.5 ${round(y)} `;
+// Level I-IV: the same emblem gains progressively richer ornaments instead of separate level marks.
+function ornaments(c, level, p) {
+  const gem = (x, y, r) => `<g transform="translate(${x} ${y})"><polygon points="0,${-r} ${r * .8},0 0,${r} ${-r * .8},0" fill="url(#${p}w)" stroke="${c.d}" stroke-width=".8" stroke-linejoin="round"/><polygon points="0,${-r} ${r * .8},0 0,0" fill="#fff" fill-opacity=".55"/></g>`;
+  let back = "";
+  let front = "";
+  if (level >= 2) {
+    const ticks = Array.from({ length: 24 }, (_, index) => {
+      const [x1, y1] = polar(29.5, index * 15);
+      const [x2, y2] = polar(index % 2 ? 31 : 32, index * 15);
+      return `M${round(x1)} ${round(y1)} L${round(x2)} ${round(y2)}`;
+    }).join(" ");
+    back += `<circle r="29" fill="none" stroke="${c.m}" stroke-opacity=".8" stroke-width="1.2"/><path d="${ticks}" stroke="${c.l}" stroke-opacity=".9" stroke-width="1.1" stroke-linecap="round"/>`;
   }
-  return `<g transform="translate(32 0)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="${paths}" stroke="${c.d}" stroke-width="4.2"/>
-    <path d="${paths}" stroke="${c.l}" stroke-width="2.1"/>
-  </g>`;
+  if (level >= 3) {
+    back += `<path d="M-31 0 L-26 -3 L-26 3 Z M31 0 L26 -3 L26 3 Z" fill="${c.l}" stroke="${c.d}" stroke-width=".7" stroke-linejoin="round"/>`;
+    front += gem(-27, 24, 3.6) + gem(27, 24, 3.6);
+  }
+  if (level >= 4) {
+    const rays = Array.from({ length: 8 }, (_, index) => {
+      const [x1, y1] = polar(26, index * 45 + 22.5);
+      const [x2, y2] = polar(33, index * 45 + 22.5);
+      return `M${round(x1)} ${round(y1)} L${round(x2)} ${round(y2)}`;
+    }).join(" ");
+    back += `<path d="${rays}" stroke="${c.a}" stroke-width="2" stroke-linecap="round" stroke-opacity=".9"/>`;
+    front += gem(0, -29, 4.6) + `<polygon points="${star(4, 4, .9)}" transform="translate(25 -25)" fill="#fff"/><polygon points="${star(4, 3, .7)}" transform="translate(-26 -22)" fill="#fff"/>`;
+  }
+  return { back, front };
 }
-
 function markup(label, idPrefix = "ri") {
   const info = parse(label);
   if (!info) return "";
   const c = COLORS[info.key];
   const p = `${idPrefix}-`;
   const tiered = info.level > 0;
+  const deco = tiered ? ornaments(c, info.level, p) : { back: "", front: "" };
   const body = tiered
-    ? `<g transform="translate(32 24) scale(.7)">${EMBLEMS[info.key](p, c)}</g>${chevrons(c, info.level)}`
-    : `<g transform="translate(32 32) scale(1.02)">${EMBLEMS[info.key](p, c)}</g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="${label}">
+    ? `<g transform="translate(32 32)">${deco.back}<g transform="scale(.95)">${EMBLEMS[info.key](p, c)}</g>${deco.front}</g>`
+    : `<g transform="translate(32 32) scale(1.02)">${EMBLEMS[info.key](p, c)}</g>`;  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="${label}">
 <defs>
 <linearGradient id="${p}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.l}"/><stop offset=".5" stop-color="${c.m}"/><stop offset="1" stop-color="${c.d}"/></linearGradient>
 <linearGradient id="${p}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.d}"/><stop offset=".55" stop-color="${c.m}"/><stop offset="1" stop-color="${c.l}"/></linearGradient>
