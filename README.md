@@ -1,65 +1,65 @@
 # ChessEnhancer
 
-Private Chrome-Erweiterung, mit der sich die Anzeige zweier Spieler auf chess.com lokal anpassen lässt. Im Bereich **User** können Anzeigenamen, Titel, Elo, Länderflagge und Flair für beide Spieler geändert werden; außerdem lassen sich der **ZEN-Modus** nutzen, die Elo durch **Tier**-Stufen ersetzen, ein tägliches **Spiellimit** festlegen und der **Lifetime Score** einblenden. Alle Anpassungen gelten nur in der eigenen Browseransicht. Bedient wird alles über ein **Menü direkt auf chess.com**: In der linken Sidebar gibt es den Eintrag **Enhancer**, der ein Panel am rechten Rand öffnet (Bereiche **Übersicht**, **User**, **ZEN**, **Komfort** und **Limit**). In der **Übersicht** lassen sich ZEN, Tier/Rang, Spiellimit und Lifetime Score direkt ein- und ausschalten. Es werden keine Daten an chess.com zurückgeschrieben.
+A private Chrome extension for locally customizing how two players appear on chess.com. In the **Players** section, you can change both players' display names, titles, ratings, country flags, and flairs. You can also use **ZEN mode**, replace ratings with **tiers**, set a daily **game limit**, and display the **Lifetime score**. All changes are visible only in your browser. Everything is controlled through a **menu on chess.com**: the **Enhancer** item in the left sidebar opens a panel on the right with **Overview**, **Players**, **ZEN**, **Comfort**, and **Limit** sections. From **Overview**, you can toggle ZEN, tiers/ranks, the game limit, and Lifetime score directly. No data is written back to chess.com.
 
-## Lokal installieren
+## Install locally
 
-1. Öffne `chrome://extensions` in Chrome.
-2. Aktiviere **Entwicklermodus**.
-3. Klicke auf **Entpackte Erweiterung laden** und wähle diesen Projektordner.
-4. Öffne chess.com und klicke in der Sidebar auf **Enhancer** (alternativ auf das ChessEnhancer-Symbol der Browser-Toolbar). Ist die Sidebar nicht sichtbar, z. B. bei schmalem Fenster, erscheint stattdessen ein Button am rechten Fensterrand. Mit `Esc` oder dem Schließen-Button wird das Menü wieder geschlossen. Klickst du das Toolbar-Symbol auf einer anderen Seite, öffnet sich chess.com.
-5. Beim Öffnen des Menüs werden die User der aktuellen Partie automatisch erkannt. Weicht ein User von den gespeicherten Werten ab, werden seine bisherigen Anzeige-Anpassungen verworfen. Mit **User dieser Partie erkennen** kannst du die Erkennung erneut auslösen.
-6. Ändere im Bereich **User** pro Spieler den gewünschten **Anzeigenamen**, Titel, Elo und/oder Länderflagge und klicke auf **Änderungen speichern**. Für Titel gibt es eine Vorauswahl (GM, IM, FM, CM, WGM, WIM, WFM, WCM, NM und WNM) sowie ein Freitextfeld. Beim Hover zeigt ein Tooltip den vollen Titelnamen (z. B. Grandmaster); beim oberen Spieler erscheint er unten. Mit **Zurücksetzen** je Spieler werden alle Anpassungen dieses Users entfernt und sofort gespeichert. Ein leerer Anzeigename oder eine leere Elo lässt den Seitenwert unverändert. Über **Flair-Editor** kannst du einzelne Flairs auswählen; die Auswahl wird lokal für den jeweiligen User gespeichert und auf Partien sowie dessen Profil angezeigt.
-7. Der Flair-Katalog wird aus den Bildern eingelesen, die Chess.com im Flair-Picker unter **Einstellungen > Profil** bereitstellt. Öffne diese Seite einmal mit der Erweiterung aktiv, damit der Katalog verfügbar wird. Es wird kein Flair-Katalog von einem Server geladen.
+1. Open `chrome://extensions` in Chrome.
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select this project folder.
+4. Open chess.com and click **Enhancer** in the sidebar (or the ChessEnhancer icon in the browser toolbar). If the sidebar is not visible, for example in a narrow window, a button appears at the right edge of the window instead. Press `Esc` or click the close button to close the menu. Clicking the toolbar icon on another page opens chess.com.
+5. When the menu opens, players in the current game are detected automatically. If a detected username differs from the saved one, its previous display customizations are discarded. Click **Detect players in this game** to run detection again.
+6. In **Players**, set each player's **display name**, title, rating, and/or country flag, then click **Save changes**. Titles can be selected from a preset list (GM, IM, FM, CM, WGM, WIM, WFM, WCM, NM, and WNM) or entered as custom text. Hovering over a title shows its full name (for example, Grandmaster); for the top player, the tooltip appears below the title. **Reset** removes and immediately saves all customizations for that player. An empty display name or rating leaves the value shown on the page unchanged. Use the **Flair editor** to select individual flairs; selections are saved locally for that player and shown in games and on their profile.
+7. The flair catalog is collected from the images Chess.com provides in the flair picker under **Settings > Profile**. Open that page once while the extension is enabled to make the catalog available. No flair catalog is downloaded from a server.
 
-Nach einer Änderung an den Erweiterungsdateien muss die Erweiterung auf `chrome://extensions` neu geladen werden. Bereits geöffnete chess.com-Tabs müssen danach ebenfalls neu geladen werden.
+After changing extension files, reload the extension at `chrome://extensions`. Any open chess.com tabs must also be reloaded.
 
-## ZEN-Modus
+## ZEN mode
 
-Im Bereich **ZEN** lässt sich die Partie anonymisieren und beruhigen. „Ich“ ist der Spieler unten am Brett, „Gegner“ der oben. Jede Option gilt wahlweise für niemanden (**Aus**), nur den **Gegner**, nur **Ich** oder **Beide**. Änderungen werden sofort gespeichert und angewendet.
+In **ZEN**, you can anonymize and declutter a game. “Me” is the player at the bottom of the board; “Opponent” is at the top. Each option can apply to no one (**Off**), the **Opponent**, **Me**, or **Both**. Changes are saved and applied immediately.
 
-- **Namen ersetzen**: z. B. den Gegner durch `Player1` und dich durch `Player2` (frei änderbar). Der ZEN-Name hat Vorrang vor dem Anzeigenamen aus dem Tab **User**.
-- **Elo als `?`**: ersetzt die Zahl der Wertung, z. B. `(1500)` → `(?)`.
-- **Verbergen**: Profilbild, Länderflagge, Titel (GM, IM …), Flair/Abzeichen und geschlagene Figuren.
-- **Uhren ausblenden**: blendet die Uhren aus (die Zeit läuft weiter).
-- **Alles beim Gegner verbergen**: setzt mit einem Klick alle Optionen für den Gegner.
-- Mit dem Schalter **ZEN-Modus aktiv** lässt sich alles gleichzeitig an- und ausschalten.
+- **Replace names**: for example, replace the opponent with `Player1` and yourself with `Player2` (both names can be changed). ZEN names take precedence over display names in the **Players** tab.
+- **Rating as `?`**: replaces the rating number, for example `(1500)` → `(?)`.
+- **Hide**: profile picture, country flag, title (GM, IM, etc.), flair/badges, and captured pieces.
+- **Hide clocks**: hides the clocks while time continues to run.
+- **Hide everything for opponent**: applies all options to the opponent with one click.
+- Use **ZEN mode enabled** to turn all ZEN options on or off at once.
 
-## Tier-Anzeige
+## Tier display
 
-Im Bereich **Übersicht** gibt es für Tier einen Schalter **Tier / Rang** (standardmäßig aus). Ist er an, wird die Elo-Zahl durch eine Stufe ersetzt, z. B. `(1500)` → `(👑 Champion II)`. Das gilt für:
+In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the rating is replaced by a tier, for example `(1500)` → `(👑 Champion II)`. This applies to:
 
-- die Spielerzeilen in Partien (auch gegen Bots),
-- Profile (`/member/…`): Wertungen der Modi und die Wertungen im Spielarchiv des Profils,
-- Statistik-Seiten (`/stats/…`): aktuelle Wertung, „Highest Rating“ und „Best Win“,
-- das Spielarchiv (`/games/archive/…`).
+- player rows in games (including games against bots),
+- profiles (`/member/…`): ratings for each time control and ratings in the profile's game archive,
+- stats pages (`/stats/…`): current rating, “Highest Rating”, and “Best Win”,
+- the game archive (`/games/archive/…`).
 
-Die Stufen reichen von 🔔 Bronze über 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion und 🔮 Legendary (je I–IV) bis zu Legendary 🏆 Champion, Mythical 🏆 Champion und ✨ Supreme Champion ✨. Die Grenzen sind gegenüber dem Original (ChessTier, ca. 2021) aktualisiert und beruhen auf der Wertungsverteilung aktiver Chess.com-Spieler im Juli 2026 (Perzentile von [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze = unteres Viertel, Silver bis 50 %, Gold bis 75 %, Platinum bis 90 %, Diamond bis 97 %, Champion bis 99 %, Legendary bis 99,9 %. Es gibt eigene Tabellen für Bullet, Blitz und Rapid; für Daily gibt es keine Daten, dort gilt die Rapid-Tabelle. Der Zeitmodus kommt von der Seite bzw. aus der Zeile im Spielarchiv (z. B. „1 min“, „10 min“, „3 days“).
+Tiers range from 🔔 Bronze through 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion, and 🔮 Legendary (each I–IV), followed by Legendary 🏆 Champion, Mythical 🏆 Champion, and ✨ Supreme Champion ✨. The thresholds have been updated from the original (ChessTier, around 2021) and are based on the July 2026 rating distribution of active Chess.com players (percentiles from [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze is the bottom quartile; Silver reaches 50%, Gold 75%, Platinum 90%, Diamond 97%, Champion 99%, and Legendary 99.9%. There are separate tables for Bullet, Blitz, and Rapid. Daily data is unavailable, so the Rapid table is used. The time control comes from the page or the game archive row (for example, “1 min”, “10 min”, or “3 days”).
 
-Zusätzlich werden Wertungsänderungen (neue Wertung nach der Partie, Plus/Minus im Profil und Archiv), die Wertungszeilen im Chat und die Verlaufsdiagramme auf Statistik-Seiten ausgeblendet. Der **ZEN**-Modus („Elo als `?`“) und eine eigene Wertung haben Vorrang vor der Tier-Anzeige. Die Idee stammt von der Erweiterung ChessTier.
+Rating changes (post-game rating, plus/minus on profiles and in the archive), rating rows in chat, and rating history charts on stats pages are also hidden. **ZEN** (“Rating as `?`”) and a custom rating take precedence over tier display. The idea comes from the ChessTier extension.
 
-## Tägliches Spiellimit
+## Daily game limit
 
-Im Bereich **Limit** siehst du, wie viele Partien heute bereits gestartet wurden, und kannst ein Limit ab **0** festlegen (Standard: **3**, ohne festgelegte Höchstgrenze). Über **Spiellimit aktiv** kannst du die Begrenzung jederzeit ein- oder ausschalten; ausgeschaltet zählt ChessEnhancer weiter, blockiert aber keine Partien. ChessEnhancer zählt Klicks auf erkannte Startmöglichkeiten für neue Partien, Rematches und Schnellpartien; auch vom **Session-Modus** automatisch gestartete Partien werden mitgezählt. Der Zähler gilt browserweit, also über alle chess.com-Tabs gemeinsam. Nach Erreichen des aktiven Limits werden erkannte Startbuttons deaktiviert und Schnellspiel-Links ausgeblendet; der Zähler wird anhand des lokalen Browserdatums täglich zurückgesetzt. Zähler und Limit bleiben ausschließlich in `chrome.storage.local` auf diesem Browser. Gezählt wird der Klick auf eine Startmöglichkeit, nicht die Bestätigung, dass chess.com die Partie tatsächlich geladen hat.
+In **Limit**, you can see how many games have been started today and set a limit of **0** or more (default: **3**, with no maximum). Use **Game limit enabled** to turn blocking on or off at any time; when disabled, ChessEnhancer continues counting but does not block games. ChessEnhancer counts clicks on detected start options for new games, rematches, and quick games; games started automatically by **Session mode** are also counted. The counter is shared across all chess.com tabs in this browser. Once the active limit is reached, detected start buttons are disabled and quick-game links are hidden. The counter resets daily based on the browser's local date. The counter and limit are stored only in this browser's `chrome.storage.local`. A click on a start option is counted; ChessEnhancer does not verify that chess.com actually loaded the game.
 
-## Zusatzfunktionen (Bereiche Übersicht, Komfort, ZEN und Limit)
+## Extra features (Overview, Comfort, ZEN, and Limit)
 
-Alle Schalter sind standardmäßig **aus** und werden in `chrome.storage.local` unter `extras` gespeichert.
+All switches are off by default and are stored in `chrome.storage.local` under `extras`.
 
-- **Übersicht:** Lifetime-Score gegen den Gegner.
-- **Komfort:** Quick-Buttons (Menü, Session, Picture-in-Picture), Review auf Lichess, Score auf der Freundesseite.
-- **ZEN → Ablenkungen:** Störende Elemente ausblenden.
-- **Limit → Session-Modus:** Ziel in Partien oder Minuten mit Auswertung.
+- **Overview:** Lifetime score against your opponent.
+- **Comfort:** Quick buttons (menu, Session mode, Picture-in-Picture), Lichess review, and your rating on the Friends page.
+- **ZEN → Distractions:** Hide distracting elements.
+- **Limit → Session mode:** Set a goal in games or minutes and view a summary.
 
-Hinweis: **Review auf Lichess** sendet das PGN der Partie nur bei Klick auf den Button an `lichess.org` (Host-Berechtigung `https://lichess.org/api/import`). Lifetime-Score und Freundes-Score fragen chess.com-Endpunkte ab. `main.js` läuft in der Seitenwelt und liest nur Spielstand und PGN.
+Note: **Lichess review** sends the game's PGN to `lichess.org` only when you click the button (host permission: `https://lichess.org/api/import`). Lifetime score and Friends score use Chess.com endpoints. `main.js` runs in the page world and reads only the game state and PGN.
 
-## Erkennung der Spieleranzeige
+## Player display detection
 
-Auf chess.com-Partieseiten (auch gegen Bots) ordnet die Erweiterung Spieler über `data-test-element="user-tagline-username"` (mit `.cc-user-username-component` als Fallback) in den `.player-row-component`-Zeilen zu. Der User wird automatisch erkannt und ist im Menü nicht bearbeitbar. Anzeigename, Titel, Elo, Flagge und Flair werden lokal auf Partien und erkannten Profilen angezeigt. Der Flair-Katalog wird nur aus dem im Konto geöffneten Flair-Picker aufgebaut; nicht dort bereitgestellte Flairs werden nicht ergänzt. Andere Bereiche von chess.com, darunter die Spielersuche, werden derzeit nicht bearbeitet.
+On chess.com game pages (including games against bots), the extension matches players in `.player-row-component` rows using `data-test-element="user-tagline-username"` (with `.cc-user-username-component` as a fallback). Players are detected automatically and cannot be edited in the menu. Display names, titles, ratings, flags, and flairs are shown locally in games and on detected profiles. The flair catalog is built only from the flair picker opened in your account; flairs not provided there are not added. Other areas of chess.com, including player search, are not currently modified.
 
-## Berechtigungen und Grenzen
+## Permissions and limitations
 
-- `storage`: speichert deine Profileinstellungen lokal mit `chrome.storage.local`.
-- `scripting` und chess.com-Hostzugriff: erforderlich, damit das Toolbar-Symbol die Skripte bei Bedarf auch in einem bereits geöffneten chess.com-Tab starten kann.
+- `storage`: stores your profile settings locally with `chrome.storage.local`.
+- `scripting` and chess.com host access: let the toolbar button start the scripts in an already-open chess.com tab when needed.
 
-Die Erweiterung sendet keine Einstellungen an einen Server. Falls der chess.com-Tab vor der Erweiterung geöffnet wurde, lädt das Toolbar-Symbol die Skripte automatisch nach (alternativ den Tab neu laden). Die Seitenelemente von chess.com können sich ändern; dadurch kann es sein, dass Namen nicht auf jeder chess.com-Seite erkannt werden. Andere Webseiten, darunter lichess.org und taketaketake, werden derzeit nicht unterstützt.
+The extension does not send your settings to a server. If a chess.com tab was opened before the extension, the toolbar button injects the scripts automatically (or reload the tab). chess.com may change its page elements, which can prevent names from being detected on some pages. Other websites, including lichess.org and taketaketake, are not currently supported.

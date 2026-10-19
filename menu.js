@@ -7,7 +7,7 @@ const SIDEBAR_ITEM_ID = "ce-sidebar-item";
 const SIDEBAR_MOUNT_SELECTOR = "#favorited-tabs, .sidebar-pinned-tabs-wrapper";
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_LIMIT_DEFAULT = 3;
-const DEFAULT_NOTE = "Nur in deiner Ansicht · lokal in diesem Browser gespeichert";
+const DEFAULT_NOTE = "Only visible to you · stored locally in this browser";
 const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
   lichessReview: false,
@@ -31,17 +31,17 @@ const ZEN_DEFAULTS = {
   captured: "off",
   clock: false
 };
-const SCOPE_OPTIONS = [["off", "Aus"], ["opponent", "Gegner"], ["own", "Ich"], ["both", "Beide"]];
+const SCOPE_OPTIONS = [["off", "Off"], ["opponent", "Opponent"], ["own", "Me"], ["both", "Both"]];
 const HIDE_ROWS = [
-  ["rating", "Elo als „?“"],
-  ["avatar", "Profilbild"],
-  ["flag", "Länderflagge"],
-  ["title", "Titel (GM, IM …)"],
-  ["flair", "Flair / Abzeichen"],
-  ["captured", "Geschlagene Figuren"]
+  ["rating", "Rating as “?”"],
+  ["avatar", "Profile picture"],
+  ["flag", "Country flag"],
+  ["title", "Title (GM, IM …)"],
+  ["flair", "Flair / badge"],
+  ["captured", "Captured pieces"]
 ];
 const COUNTRY_CODES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
-const COUNTRY_LABELS = new Intl.DisplayNames(["de"], { type: "region" });
+const COUNTRY_LABELS = new Intl.DisplayNames(["en"], { type: "region" });
 const COUNTRY_OPTIONS = COUNTRY_CODES.split(" ").map((code) => [code.toLowerCase(), COUNTRY_LABELS.of(code) || code]);
 const TITLE_PRESETS = ["GM", "IM", "FM", "CM", "WGM", "WIM", "WFM", "WCM", "NM", "WNM"];
 
@@ -438,83 +438,83 @@ const segHtml = (name, label) => `<div class="seg" role="radiogroup" aria-label=
 const scopeRow = (name, label) => `<div class="scope"><span class="scope-label">${label}</span>${segHtml(name, label)}</div>`;
 const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
 const playerCard = (prefix, index, placeholder) => `
-  <section class="card player" aria-label="Spieler ${index}">
-    <h3 class="card-title">Spieler ${index}</h3>
+  <section class="card player" aria-label="Player ${index}">
+    <h3 class="card-title">Player ${index}</h3>
     <input type="hidden" name="${prefix}-username">
-    <label class="field"><span>Anzeigename<em>nur für dich</em></span><input name="${prefix}-name" autocomplete="off" placeholder="${placeholder}"></label>
-    <label class="switch-row"><span>Titel anzeigen<span>z. B. GM, IM oder WGM</span></span>${switchHtml(`name="${prefix}-showTitle"`, `Titel für Spieler ${index} anzeigen`)}</label>
-    <label class="field"><span>Vorgefertigter Titel</span><select name="${prefix}-titlePreset"><option value="custom">Eigener Titel …</option>${TITLE_PRESETS.map((title) => `<option value="${title}">${title}</option>`).join("")}</select></label>
-    <label class="field"><span>Eigener Titel</span><input name="${prefix}-title" autocomplete="off" placeholder="z. B. CM oder Ehrentitel"></label>
-    <label class="field"><span>Elo überschreiben</span><input name="${prefix}-rating" autocomplete="off" inputmode="numeric" placeholder="Unverändert"></label>
-    <label class="field"><span>Länderflagge</span><select name="${prefix}-country"><option value="">Unverändert</option>${COUNTRY_OPTIONS.map(([code, label]) => `<option value="${code}">${label}</option>`).join("")}</select></label>
-    <button class="btn secondary block" type="button" data-flair-editor="${prefix}">Flair-Editor</button>
+    <label class="field"><span>Display name<em>only visible to you</em></span><input name="${prefix}-name" autocomplete="off" placeholder="${placeholder}"></label>
+    <label class="switch-row"><span>Show title<span>e.g. GM, IM, or WGM</span></span>${switchHtml(`name="${prefix}-showTitle"`, `Show title for player ${index}`)}</label>
+    <label class="field"><span>Title preset</span><select name="${prefix}-titlePreset"><option value="custom">Custom title …</option>${TITLE_PRESETS.map((title) => `<option value="${title}">${title}</option>`).join("")}</select></label>
+    <label class="field"><span>Custom title</span><input name="${prefix}-title" autocomplete="off" placeholder="e.g. CM or honorary title"></label>
+    <label class="field"><span>Override rating</span><input name="${prefix}-rating" autocomplete="off" inputmode="numeric" placeholder="Unchanged"></label>
+    <label class="field"><span>Country flag</span><select name="${prefix}-country"><option value="">Unchanged</option>${COUNTRY_OPTIONS.map(([code, label]) => `<option value="${code}">${label}</option>`).join("")}</select></label>
+    <button class="btn secondary block" type="button" data-flair-editor="${prefix}">Flair editor</button>
     <div class="flair-editor" data-flair-panel="${prefix}" hidden>
       <p class="note" data-flair-hint="${prefix}"></p>
       <div class="flair-list" data-flair-list="${prefix}"></div>
     </div>
-    <button class="btn secondary block" type="button" data-reset-player="${prefix}">Zurücksetzen</button>
+    <button class="btn secondary block" type="button" data-reset-player="${prefix}">Reset</button>
   </section>`;
 
 const TEMPLATE = `
 <div class="root">
-  <button class="fab" id="fab" type="button" aria-label="ChessEnhancer-Menü öffnen" aria-haspopup="dialog" aria-expanded="false" hidden>${icon(ICONS.brand, 22)}</button>
+  <button class="fab" id="fab" type="button" aria-label="Open ChessEnhancer menu" aria-haspopup="dialog" aria-expanded="false" hidden>${icon(ICONS.brand, 22)}</button>
   <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-label="ChessEnhancer">
     <header class="head">
       <span class="brand" aria-hidden="true">${icon(ICONS.brand, 22)}</span>
-      <div class="head-copy"><h2>ChessEnhancer</h2><p>Deine Ansicht von chess.com</p></div>
-      <button class="icon-button" id="close" type="button" aria-label="Menü schließen">${icon(ICONS.close, 18)}</button>
+      <div class="head-copy"><h2>ChessEnhancer</h2><p>Your chess.com view</p></div>
+      <button class="icon-button" id="close" type="button" aria-label="Close menu">${icon(ICONS.close, 18)}</button>
     </header>
-    <nav class="tabs" role="tablist" aria-label="Bereiche">
-      <button class="tab" id="tab-overview" type="button" role="tab" aria-controls="panel-overview" data-tab="overview">${icon(ICONS.overview, 16)}Übersicht</button>
-      <button class="tab" id="tab-names" type="button" role="tab" aria-controls="panel-names" data-tab="names">${icon(ICONS.names, 16)}User</button>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" id="tab-overview" type="button" role="tab" aria-controls="panel-overview" data-tab="overview">${icon(ICONS.overview, 16)}Overview</button>
+      <button class="tab" id="tab-names" type="button" role="tab" aria-controls="panel-names" data-tab="names">${icon(ICONS.names, 16)}Players</button>
       <button class="tab" id="tab-zen" type="button" role="tab" aria-controls="panel-zen" data-tab="zen">${icon(ICONS.zen, 16)}ZEN</button>
-      <button class="tab" id="tab-comfort" type="button" role="tab" aria-controls="panel-comfort" data-tab="comfort">${icon(ICONS.comfort, 16)}Komfort</button>
+      <button class="tab" id="tab-comfort" type="button" role="tab" aria-controls="panel-comfort" data-tab="comfort">${icon(ICONS.comfort, 16)}Comfort</button>
       <button class="tab" id="tab-limit" type="button" role="tab" aria-controls="panel-limit" data-tab="limit">${icon(ICONS.limit, 16)}Limit</button>
     </nav>
 
     <div class="body">
       <section class="panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" data-panel="overview">
-        <p class="lead">Schalte Funktionen direkt ein oder aus. Änderungen gelten sofort auf dieser Seite.</p>
+        <p class="lead">Turn features on or off here. Changes take effect on this page immediately.</p>
         <div class="stack">
           <article class="card">
             <div class="feature-head">
               <span class="feature-icon">${icon(ICONS.zen)}</span>
-              <div class="feature-copy"><h3>ZEN-Modus</h3><p>Anonymisiert die Partie und blendet Ablenkungen aus.</p></div>
-              ${switchHtml('id="quick-zen"', "ZEN-Modus")}
+              <div class="feature-copy"><h3>ZEN mode</h3><p>Anonymizes the game and hides distractions.</p></div>
+              ${switchHtml('id="quick-zen"', "ZEN mode")}
             </div>
             <div class="feature-foot">
               <span class="summary" id="zen-summary"></span>
-              <button class="link" type="button" data-goto="zen">Anpassen${icon(ICONS.chevron, 14)}</button>
+              <button class="link" type="button" data-goto="zen">Customize${icon(ICONS.chevron, 14)}</button>
             </div>
           </article>
           <article class="card">
             <div class="feature-head">
               <span class="feature-icon">${icon(ICONS.tier)}</span>
-              <div class="feature-copy"><h3>Tier / Rang</h3><p>Zeigt eine Stufe statt der Elo-Zahl.</p></div>
-              ${switchHtml('id="quick-tier"', "Tier-Anzeige")}
+              <div class="feature-copy"><h3>Tier / Rank</h3><p>Shows a tier instead of the rating.</p></div>
+              ${switchHtml('id="quick-tier"', "Tier display")}
             </div>
-            <div class="feature-foot"><span class="summary">Beispiel: 1500 → <strong>👑 Champion II</strong></span></div>
+            <div class="feature-foot"><span class="summary">Example: 1500 → <strong>👑 Champion II</strong></span></div>
             <details class="more">
-              <summary>So funktioniert Tier</summary>
-              <p>Ersetzt Elo-Zahlen in Partien, auf Profilen, Statistik-Seiten und im Spielarchiv. Wertungsänderungen und Verlaufsdiagramme werden ausgeblendet. Die Stufen beruhen auf der Wertungsverteilung (Juli 2026) und dem Zeitmodus.</p>
+              <summary>How tiers work</summary>
+              <p>Replaces ratings in games, profiles, stats pages, and the game archive. Rating changes and history charts are hidden. Tiers are based on the rating distribution (July 2026) and time control.</p>
             </details>
           </article>
           <article class="card">
             <div class="feature-head">
               <span class="feature-icon">${icon(ICONS.limit)}</span>
-              <div class="feature-copy"><h3>Tägliches Spiellimit</h3><p>Begrenzt gestartete Partien pro Tag.</p></div>
-              ${switchHtml('id="quick-limit"', "Tägliches Spiellimit")}
+              <div class="feature-copy"><h3>Daily game limit</h3><p>Limits the number of games started each day.</p></div>
+              ${switchHtml('id="quick-limit"', "Daily game limit")}
             </div>
-            <div class="meter" id="quick-meter" role="progressbar" aria-label="Partien heute" aria-valuemin="0"><span></span></div>
+            <div class="meter" id="quick-meter" role="progressbar" aria-label="Games today" aria-valuemin="0"><span></span></div>
             <div class="feature-foot">
               <span class="summary" id="limit-summary"></span>
-              <button class="link" type="button" data-goto="limit">Anpassen${icon(ICONS.chevron, 14)}</button>
+              <button class="link" type="button" data-goto="limit">Customize${icon(ICONS.chevron, 14)}</button>
             </div>
           </article>
           <article class="card">
             <div class="feature-head">
               <span class="feature-icon">${icon(ICONS.game)}</span>
-              <div class="feature-copy"><h3>Lifetime Score</h3><p>Zeigt deine Gesamtbilanz gegen den Gegner auf der Partie-Seite.</p></div>
+              <div class="feature-copy"><h3>Lifetime score</h3><p>Shows your overall record against your opponent on the game page.</p></div>
               ${switchHtml('data-extra="lifetimeScore"', "Lifetime Score")}
             </div>
           </article>
@@ -522,92 +522,92 @@ const TEMPLATE = `
       </section>
 
       <section class="panel has-actions" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names" hidden>
-        <p class="lead">User werden automatisch erkannt. Ändere nur die Anzeige in deiner Ansicht: Name, Titel und Elo.</p>
-        <button class="btn secondary block" id="detect" type="button">${icon(ICONS.detect, 16)}User dieser Partie erkennen</button>
+        <p class="lead">Players are detected automatically. Customize how they appear in your view: name, title, and rating.</p>
+        <button class="btn secondary block" id="detect" type="button">${icon(ICONS.detect, 16)}Detect players in this game</button>
         <p class="hint" id="names-hint" role="status" aria-live="polite"></p>
         <form id="names-form" class="stack" style="margin-top: 14px" novalidate>
-          ${playerCard("one", 1, "z. B. Hikaru")}
-          ${playerCard("two", 2, "z. B. MagnusCarlsen")}
-          <div class="actions"><button class="btn primary block" type="submit">Änderungen speichern</button></div>
+          ${playerCard("one", 1, "e.g. Hikaru")}
+          ${playerCard("two", 2, "e.g. MagnusCarlsen")}
+          <div class="actions"><button class="btn primary block" type="submit">Save changes</button></div>
         </form>
       </section>
 
       <section class="panel" id="panel-zen" role="tabpanel" aria-labelledby="tab-zen" data-panel="zen" hidden>
-        <p class="lead">„Ich“ ist der Spieler unten am Brett, „Gegner“ der oben. Änderungen werden sofort gespeichert.</p>
+        <p class="lead">“Me” refers to the player at the bottom of the board; “Opponent” is at the top. Changes are saved immediately.</p>
         <form id="zen-form" class="stack">
           <div class="card master">
-            <span><strong>ZEN-Modus aktiv</strong><span>Schaltet alle Optionen gleichzeitig ein oder aus.</span></span>
-            ${switchHtml('name="enabled"', "ZEN-Modus aktiv")}
+            <span><strong>ZEN mode enabled</strong><span>Turns all options on or off at once.</span></span>
+            ${switchHtml('name="enabled"', "ZEN mode enabled")}
           </div>
           <div class="stack options" id="zen-options" data-enabled="true">
             <section class="card">
-              <h3 class="card-title">Namen ersetzen</h3>
-              ${scopeRow("name", "Wer bekommt einen Ersatznamen?")}
+              <h3 class="card-title">Replace names</h3>
+              ${scopeRow("name", "Who should get a replacement name?")}
               <div class="fields">
-                <label class="field"><span>Für Gegner</span><input name="nameOpponent" autocomplete="off" placeholder="Player1"></label>
-                <label class="field"><span>Für mich</span><input name="nameOwn" autocomplete="off" placeholder="Player2"></label>
+                <label class="field"><span>For opponent</span><input name="nameOpponent" autocomplete="off" placeholder="Player1"></label>
+                <label class="field"><span>For me</span><input name="nameOwn" autocomplete="off" placeholder="Player2"></label>
               </div>
             </section>
             <section class="card">
-              <h3 class="card-title">Verbergen</h3>
+              <h3 class="card-title">Hide</h3>
               ${HIDE_ROWS.map(([name, label]) => scopeRow(name, label)).join("")}
-              <label class="switch-row"><span>Uhren ausblenden<span>Die Zeit läuft weiter.</span></span>${switchHtml('name="clock"', "Uhren ausblenden")}</label>
+              <label class="switch-row"><span>Hide clocks<span>The clock keeps running.</span></span>${switchHtml('name="clock"', "Hide clocks")}</label>
             </section>
-            <button class="btn secondary block" id="zen-preset" type="button">Alles beim Gegner verbergen</button>
+            <button class="btn secondary block" id="zen-preset" type="button">Hide everything for opponent</button>
           </div>
         </form>
         <section class="card" style="margin-top: 12px">
-          <h3 class="card-title">Ablenkungen</h3>
-          ${extraRow("hideClutter", "Seite aufräumen", "Blendet Werbung, Coach-Sprechblasen und Upgrade-Hinweise nach Partien aus.")}
+          <h3 class="card-title">Distractions</h3>
+          ${extraRow("hideClutter", "Hide page clutter", "Hides ads, coach speech bubbles, and post-game upgrade prompts.")}
         </section>
       </section>
 
       <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
-        <p class="lead">Kleine Helfer rund um Partien und Seiten von chess.com.</p>
+        <p class="lead">Handy features for chess.com games and pages.</p>
         <div class="stack">
           <section class="card">
-            <h3 class="card-title">Schnellzugriff</h3>
-            ${extraRow("quickButtons", "Quick-Buttons", "Dezente Buttons oben rechts für Menü, Session-Modus und Picture-in-Picture (Partie in einem Mini-Fenster).")}
+            <h3 class="card-title">Quick access</h3>
+            ${extraRow("quickButtons", "Quick buttons", "Subtle buttons in the top-right for the menu, Session mode, and Picture-in-Picture (game in a mini window).")}
           </section>
           <section class="card">
-            <h3 class="card-title">Analyse</h3>
-            ${extraRow("lichessReview", "Lichess-Review-Button", "Fügt unter „Game Review“ einen Button hinzu, der die Partie bei Lichess importiert und dort öffnet. Dabei wird das PGN der Partie an lichess.org gesendet.")}
+            <h3 class="card-title">Analysis</h3>
+            ${extraRow("lichessReview", "Lichess review button", "Adds a button below “Game Review” to import and open the game on Lichess. The game's PGN is sent to lichess.org.")}
           </section>
           <section class="card">
-            <h3 class="card-title">Freunde</h3>
-            ${extraRow("friendsScore", "Eigene Wertung in Top Friends", "Fügt deine Wertung in die „Top Friends“-Ranglisten der Freunde-Seite ein.")}
+            <h3 class="card-title">Friends</h3>
+            ${extraRow("friendsScore", "Show your rating in Top Friends", "Adds your rating to the “Top Friends” rankings on the Friends page.")}
           </section>
         </div>
       </section>
 
       <section class="panel has-actions" id="panel-limit" role="tabpanel" aria-labelledby="tab-limit" data-panel="limit" hidden>
-        <p class="lead">ChessEnhancer zählt Klicks auf „Neue Partie“ und blockiert weitere Startmöglichkeiten, sobald das Limit erreicht ist.</p>
+        <p class="lead">ChessEnhancer counts clicks on “New Game” and blocks other game starts when the limit is reached.</p>
         <section class="card" style="margin-bottom: 12px">
-          <h3 class="card-title">Session-Modus</h3>
-          ${extraRow("sessionMode", "Session-Modus", "Spielt automatisch eine festgelegte Anzahl Partien, Minuten oder bis zu einer Niederlage und zeigt danach eine Auswertung (Panel unten rechts auf der Partie-Seite).")}
+          <h3 class="card-title">Session mode</h3>
+          ${extraRow("sessionMode", "Session mode", "Automatically plays a set number of games or minutes, or until a loss, then shows a summary (panel at the bottom-right of the game page).")}
         </section>
         <form id="limit-form" class="stack" novalidate>
           <section class="card">
-            <h3 class="card-title">Partien heute</h3>
-            <div class="counter"><b id="limit-now">0</b><span id="limit-of">von 3 Partien</span></div>
-            <div class="meter" id="limit-meter" role="progressbar" aria-label="Partien heute" aria-valuemin="0"><span></span></div>
+            <h3 class="card-title">Games today</h3>
+            <div class="counter"><b id="limit-now">0</b><span id="limit-of">of 3 games</span></div>
+            <div class="meter" id="limit-meter" role="progressbar" aria-label="Games today" aria-valuemin="0"><span></span></div>
             <p class="note" id="limit-note" aria-live="polite"></p>
           </section>
           <section class="card">
             <div class="master">
-              <span><strong>Spiellimit aktiv</strong><span>Ausgeschaltet wird nur gezählt.</span></span>
-              ${switchHtml('name="enabled"', "Spiellimit aktiv")}
+              <span><strong>Game limit enabled</strong><span>When disabled, games are counted but not blocked.</span></span>
+              ${switchHtml('name="enabled"', "Game limit enabled")}
             </div>
           </section>
           <section class="card">
-            <h3 class="card-title">Partien pro Tag<small>ab 0, ohne Höchstgrenze</small></h3>
+            <h3 class="card-title">Games per day<small>0 or more, no maximum</small></h3>
             <div class="stepper">
-              <button class="btn" id="limit-minus" type="button" aria-label="Limit verringern">${icon(ICONS.minus, 16)}</button>
-              <input name="limit" type="number" min="0" step="1" inputmode="numeric" aria-label="Partien pro Tag">
-              <button class="btn" id="limit-plus" type="button" aria-label="Limit erhöhen">${icon(ICONS.plus, 16)}</button>
+              <button class="btn" id="limit-minus" type="button" aria-label="Decrease limit">${icon(ICONS.minus, 16)}</button>
+              <input name="limit" type="number" min="0" step="1" inputmode="numeric" aria-label="Games per day">
+              <button class="btn" id="limit-plus" type="button" aria-label="Increase limit">${icon(ICONS.plus, 16)}</button>
             </div>
           </section>
-          <div class="actions"><button class="btn primary block" type="submit">Limit speichern</button></div>
+          <div class="actions"><button class="btn primary block" type="submit">Save limit</button></div>
         </form>
       </section>
     </div>
@@ -711,8 +711,8 @@ function renderZenSummary(zen) {
   zenOptions.dataset.enabled = String(zen.enabled);
   const count = ZEN_SCOPE_FIELDS.filter((field) => zen[field] !== "off").length + (zen.clock ? 1 : 0);
   $("#zen-summary").innerHTML = zen.enabled
-    ? `<strong>Aktiv</strong> · ${count} von ${ZEN_SCOPE_FIELDS.length + 1} Optionen`
-    : "Ausgeschaltet";
+    ? `<strong>Active</strong> · ${count} of ${ZEN_SCOPE_FIELDS.length + 1} options`
+    : "Off";
 }
 
 function populateZen(zen) {
@@ -732,9 +732,9 @@ async function saveZen() {
     const zen = readZen();
     await chrome.storage.local.set({ zen });
     renderZenSummary(zen);
-    notify("ZEN gespeichert und angewendet.");
+    notify("ZEN settings saved and applied.");
   } catch (error) {
-    notify("ZEN konnte nicht gespeichert werden. Bitte erneut versuchen.", true);
+    notify("Could not save ZEN settings. Please try again.", true);
   }
 }
 
@@ -762,14 +762,14 @@ quickTier.addEventListener("change", async () => {
   const enabled = quickTier.checked;
   try {
     await chrome.storage.local.set({ tier: { enabled } });
-    notify(enabled ? "Tier-Anzeige aktiviert." : "Tier-Anzeige ausgeschaltet.");
+    notify(enabled ? "Tier display enabled." : "Tier display disabled.");
   } catch (error) {
     quickTier.checked = !enabled;
-    notify("Tier-Anzeige konnte nicht geändert werden.", true);
+    notify("Could not change tier display.", true);
   }
 });
 
-/* ---------- Spiellimit ---------- */
+/* ---------- Game limit ---------- */
 
 function normalizeLimit(saved) {
   const today = localDateKey();
@@ -795,13 +795,13 @@ function renderLimit(state, { syncField = true } = {}) {
   const { enabled, limit, gamesToday } = state;
   const remaining = limit - gamesToday;
   $("#limit-now").textContent = String(gamesToday);
-  $("#limit-of").textContent = `von ${limit} ${limit === 1 ? "Partie" : "Partien"}`;
+  $("#limit-of").textContent = `of ${limit} ${limit === 1 ? "game" : "games"}`;
   $("#limit-note").textContent = !enabled
-    ? "Das Spiellimit ist ausgeschaltet."
+    ? "The game limit is disabled."
     : remaining <= 0
-      ? "Tageslimit erreicht. Morgen kannst du wieder neue Partien starten."
-      : `Du kannst heute noch ${remaining} ${remaining === 1 ? "Partie" : "Partien"} starten.`;
-  $("#limit-summary").innerHTML = `<strong>${gamesToday} von ${limit}</strong> Partien heute${enabled ? "" : " · aus"}`;
+      ? "Daily limit reached. You can start new games again tomorrow."
+      : `You can start ${remaining} more ${remaining === 1 ? "game" : "games"} today.`;
+  $("#limit-summary").innerHTML = `<strong>${gamesToday} of ${limit}</strong> games today${enabled ? "" : " · off"}`;
   setMeter($("#limit-meter"), state);
   setMeter($("#quick-meter"), state);
   quickLimit.checked = enabled;
@@ -813,10 +813,10 @@ async function updateLimitEnabled(enabled, control) {
   try {
     await chrome.storage.local.set({ dailyGameLimitEnabled: enabled });
     renderLimit({ ...limitState, enabled }, { syncField: false });
-    notify(enabled ? "Spiellimit aktiviert." : "Spiellimit ausgeschaltet.");
+    notify(enabled ? "Game limit enabled." : "Game limit disabled.");
   } catch (error) {
     control.checked = !enabled;
-    notify("Spiellimit konnte nicht geändert werden.", true);
+    notify("Could not change the game limit.", true);
   }
 }
 
@@ -835,7 +835,7 @@ limitForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const limit = Number(limitField.value);
   if (!limitField.value.trim() || !Number.isInteger(limit) || limit < 0) {
-    notify("Gib eine ganze Zahl ab 0 ein.", true);
+    notify("Enter a whole number of 0 or more.", true);
     limitField.focus();
     return;
   }
@@ -854,15 +854,15 @@ limitForm.addEventListener("submit", async (event) => {
       dailyGamesToday: gamesToday
     });
     renderLimit({ enabled, limit, gamesToday });
-    notify(enabled ? "Limit gespeichert und angewendet." : "Limit gespeichert (Spiellimit ist ausgeschaltet).");
+    notify(enabled ? "Limit saved and applied." : "Limit saved (game limit is disabled).");
   } catch (error) {
-    notify("Limit konnte nicht gespeichert werden. Bitte erneut versuchen.", true);
+    notify("Could not save the limit. Please try again.", true);
   } finally {
     button.disabled = false;
   }
 });
 
-/* ---------- Namen ---------- */
+/* ---------- Players ---------- */
 
 function setHint(message, isError = false) {
   namesHint.textContent = message;
@@ -935,10 +935,10 @@ function renderFlairEditor(prefix, selectedFlairs = []) {
   list.replaceChildren();
   if (!catalog.length) {
     list.dataset.savedFlairs = JSON.stringify(savedFlairs);
-    hint.textContent = "Öffne im Chess.com-Konto Einstellungen > Profil, damit der Flair-Katalog eingelesen wird.";
+    hint.textContent = "Open Settings > Profile in your Chess.com account to load the flair catalog.";
     return;
   }
-  hint.textContent = `${catalog.length} Flairs im Konto-Picker gefunden. Auswahl wird lokal für diesen User gespeichert.`;
+  hint.textContent = `${catalog.length} flairs found in the account picker. Your selection is saved locally for this player.`;
   for (const flair of catalog) {
     const label = document.createElement("label");
     label.className = "flair-option";
@@ -983,7 +983,7 @@ namesForm.addEventListener("change", (event) => {
   event.target.closest("[data-flair-list]").dataset.edited = "true";
 });
 
-// Die Seite ist maßgeblich: ein anderer Benutzername als gespeichert verwirft den alten Anzeigenamen.
+// The page is the source of truth: a changed username clears the previous display name.
 function applyDetectedUsername(prefix, detectedUsername) {
   const usernameField = namesForm.elements.namedItem(`${prefix}-username`);
   if (usernameField.value.trim().toLowerCase() === detectedUsername.toLowerCase()) return;
@@ -1007,7 +1007,7 @@ async function detectPlayers() {
   if (detecting) return;
   detecting = true;
   detectButton.disabled = true;
-  setHint("Lese Spieler von chess.com …");
+  setHint("Reading players from chess.com …");
   try {
     const startedAt = Date.now();
     let players = [];
@@ -1018,7 +1018,7 @@ async function detectPlayers() {
     }
     if (players[0]) applyDetectedUsername("one", players[0].username);
     if (players[1]) applyDetectedUsername("two", players[1].username);
-    // Flairs der erkannten Spieler in den Katalog übernehmen, sonst zeigt der Editor sie nicht an.
+    // Add detected players' flairs to the catalog so they appear in the editor.
     const known = new Set(cachedFlairCatalog.map((item) => item.src));
     const found = players
       .flatMap((player) => (Array.isArray(player.flairs) ? player.flairs : []))
@@ -1030,10 +1030,10 @@ async function detectPlayers() {
       await chrome.storage.local.set({ flairCatalog: cachedFlairCatalog });
     }
     setHint(players.length
-      ? `${players.length} User erkannt. Passe die Anzeige an und speichere.`
-      : "Keine Spieler gefunden. Öffne eine laufende oder beendete Partie.");
+      ? `${players.length} player${players.length === 1 ? "" : "s"} detected. Customize their display and save.`
+      : "No players found. Open a game in progress or a completed game.");
   } catch (error) {
-    setHint("Seite konnte nicht gelesen werden. Lade chess.com neu.", true);
+    setHint("Could not read the page. Reload chess.com and try again.", true);
   } finally {
     detecting = false;
     detectButton.disabled = false;
@@ -1047,7 +1047,7 @@ namesForm.addEventListener("submit", async (event) => {
   const playerOne = readPlayer("one");
   const playerTwo = readPlayer("two");
   if (playerOne.username && playerOne.username.toLowerCase() === playerTwo.username.toLowerCase()) {
-    notify("Bitte trage zwei unterschiedliche Benutzernamen ein.", true);
+    notify("Enter two different usernames.", true);
     return;
   }
 
@@ -1056,15 +1056,15 @@ namesForm.addEventListener("submit", async (event) => {
   try {
     await chrome.storage.local.set({ playerOne, playerTwo });
     namesDirty = false;
-    notify("User-Anzeige gespeichert und angewendet.");
+    notify("Player display settings saved and applied.");
   } catch (error) {
-    notify("Speichern fehlgeschlagen. Bitte erneut versuchen.", true);
+    notify("Save failed. Please try again.", true);
   } finally {
     button.disabled = false;
   }
 });
 
-/* ---------- Zusatzfunktionen (extras.js) ---------- */
+/* ---------- Extra features (extras.js) ---------- */
 
 const extraInputs = $$("[data-extra]");
 let extrasState = { ...EXTRAS_DEFAULTS };
@@ -1081,15 +1081,15 @@ for (const input of extraInputs) {
       const saved = await chrome.storage.local.get("extras");
       await chrome.storage.local.set({ extras: { ...EXTRAS_DEFAULTS, ...saved.extras, [key]: input.checked } });
       renderExtras({ ...extrasState, [key]: input.checked });
-      notify(input.checked ? "Funktion aktiviert." : "Funktion ausgeschaltet.");
+      notify(input.checked ? "Feature enabled." : "Feature disabled.");
     } catch (error) {
       input.checked = !input.checked;
-      notify("Einstellung konnte nicht gespeichert werden.", true);
+      notify("Could not save setting.", true);
     }
   });
 }
 
-/* ---------- Laden und Synchronisieren ---------- */
+/* ---------- Loading and synchronization ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
   const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS]);
@@ -1099,7 +1099,7 @@ async function loadAll({ includeNames = true } = {}) {
     populatePlayer("one", saved.playerOne);
     populatePlayer("two", saved.playerTwo);
   }
-  // Während einer Speicher-Verzögerung oder aktiver Eingabe im ZEN-Formular nicht überschreiben.
+  // Do not overwrite while a save is pending or the ZEN form is being edited.
   if (!zenTimer && !zenForm.contains(shadow.activeElement)) populateZen({ ...ZEN_DEFAULTS, ...saved.zen });
   quickTier.checked = Boolean(saved.tier?.enabled);
   const focusInLimit = shadow.activeElement === limitField;
@@ -1110,11 +1110,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", ...DAILY_LIMIT_KEYS];
   if (relevant.some((key) => changes[key])) {
-    loadAll().catch(() => notify("Einstellungen konnten nicht aktualisiert werden.", true));
+    loadAll().catch(() => notify("Could not update settings.", true));
   }
 });
 
-/* ---------- Öffnen, Schließen, Auslöser ---------- */
+/* ---------- Open, close, and launchers ---------- */
 
 function launchers() {
   const sidebarButton = document.querySelector(`#${SIDEBAR_ITEM_ID} button`);
@@ -1131,7 +1131,7 @@ function setOpen(open) {
   drawer.inert = !open;
   for (const button of launchers()) button.setAttribute("aria-expanded", String(open));
   if (open) {
-    loadAll().catch(() => notify("Einstellungen konnten nicht geladen werden.", true));
+    loadAll().catch(() => notify("Could not load settings.", true));
     detectPlayers();
     const selected = $('[data-tab][aria-selected="true"]');
     (selected || $("[data-tab]")).focus({ preventScroll: true });
@@ -1148,7 +1148,7 @@ host.addEventListener("keydown", (event) => {
     event.stopPropagation();
     return;
   }
-  // Tastenkürzel von chess.com sollen beim Tippen im Menü nicht auslösen
+  // Prevent chess.com keyboard shortcuts from firing while typing in the menu.
   event.stopPropagation();
 });
 host.addEventListener("keyup", (event) => event.stopPropagation());
@@ -1200,5 +1200,5 @@ document.addEventListener(TOGGLE_MENU_EVENT, toggle);
 selectTab("overview");
 drawer.inert = true;
 syncLauncher();
-loadAll().catch(() => notify("Einstellungen konnten nicht geladen werden.", true));
+loadAll().catch(() => notify("Could not load settings.", true));
 })();

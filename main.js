@@ -1,4 +1,4 @@
-// Läuft in der Seitenwelt (world: MAIN) und gibt dem Content-Script Zugriff auf das Brett-Objekt von chess.com.
+// Runs in the page world (world: MAIN) and gives the content script access to chess.com's board object.
 (() => {
   if (window.__chessEnhancerMainLoaded) return;
   window.__chessEnhancerMainLoaded = true;

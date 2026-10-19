@@ -1,5 +1,5 @@
-// Zusatzfunktionen für Partien und Seite (Lifetime Score, Lichess-Review, Session-Modus u. a.).
-// Alle Schalter stehen in chrome.storage.local unter "extras" und werden im Menü gesetzt.
+// Extra features for games and pages (Lifetime score, Lichess review, Session mode, etc.).
+// All feature switches are stored under "extras" in chrome.storage.local and controlled by the menu.
 (() => {
   "use strict";
   if (window.__chessEnhancerExtrasLoaded) return;
@@ -20,9 +20,9 @@
   const SESSION_DEFAULT = { goal: 3, unit: "games" };
   const SESSION_UNITS = ["games", "minutes", "losses"];
   const SESSION_PRESETS = [
-    ["1 Niederlage", 1, "losses"],
-    ["3 Partien", 3, "games"],
-    ["10 Minuten", 10, "minutes"]
+    ["1 loss", 1, "losses"],
+    ["3 games", 3, "games"],
+    ["10 minutes", 10, "minutes"]
   ];
 
   const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
@@ -46,7 +46,7 @@
   let settings = { ...EXTRAS_DEFAULTS };
   let sessionConfig = { ...SESSION_DEFAULT };
 
-  /* ---------- Hilfsfunktionen ---------- */
+  /* ---------- Helpers ---------- */
 
   const isGamePath = () => /^\/(game|play)(\/|$)/.test(location.pathname);
   const isFriendsPath = () => location.pathname === "/friends" || /^\/member\/[^/]+\/friends/.test(location.pathname);
@@ -99,13 +99,13 @@
           return context;
         }
       } catch (error) {
-        // Kein gültiges Kontext-Objekt, nächstes Skript prüfen
+        // Invalid context object; check the next script.
       }
     }
     return null;
   }
 
-  // Originalname aus dem Seitentext; content.js merkt ihn sich, bevor er ersetzt wird
+  // Original name from the page; content.js saves it before replacing it.
   function playerName(side) {
     const element = document.querySelector(`#board-layout-player-${side} ${USERNAME_SELECTOR}`);
     return element ? (element.dataset.ceOriginalName || element.textContent || "").trim() : "";
@@ -119,7 +119,7 @@
     return match ? Number(match[0]) : null;
   }
 
-  /* ---------- Brücke zur Seitenwelt (main.js) ---------- */
+  /* ---------- Bridge to the page world (main.js) ---------- */
 
   const NO_GAME = { hasGame: false, isGameOver: false, result: "*", moveCount: 0, white: "", black: "" };
   let gameState = NO_GAME;
@@ -130,8 +130,8 @@
   const GAME_RESULTS = new Set(["1-0", "0-1", "1/2-1/2", "*"]);
 
   function myColor(state) {
-    // Kontext-Skript (eingeloggte Nutzer) hat Vorrang; sonst gilt: unten sitzt immer man selbst.
-    // So funktioniert die Zuordnung auch, wenn das Kontext-Skript keinen Nutzer mehr liefert.
+    // Prefer the context script (logged-in user); otherwise, the local player is always at the bottom.
+    // This also works when the context script no longer provides a username.
     const me = readContext()?.username.toLowerCase() || playerName("bottom").toLowerCase();
     if (!me) return null;
     if (state.white.toLowerCase() === me) return "white";
@@ -143,10 +143,10 @@
     const me = readContext()?.username.toLowerCase();
     const bottom = playerName("bottom").toLowerCase();
     if (!bottom) return false;
-    // Unten sitzt immer man selbst; stimmt der Name mit dem Kontext überein, ist es meine Partie.
-    // (Funktioniert auch, wenn die Partie-Header keine Namen enthalten.)
+    // The local player is always at the bottom; a matching context username confirms this is their game.
+    // This also works when the game headers do not contain names.
     if (me) return bottom === me;
-    // Ohne Kontext-Skript: Partie gehört mir, wenn der untere Spieler in den Headern steht.
+    // Without the context script, the game is mine if the bottom player's name is in the headers.
     return Boolean(myColor(state));
   }
 
@@ -209,7 +209,7 @@
     if (state.hasGame && !state.isGameOver && isMyLiveView(state)) sessionGameStarted();
   }
 
-  /* ---------- Lifetime Score ---------- */
+  /* ---------- Lifetime score ---------- */
 
   const lifetime = { opponent: "", score: null, token: 0, failedAt: 0, element: null };
   const LIFETIME_CSS = `
@@ -246,10 +246,10 @@
     if (link.dataset.key === key) return;
     link.dataset.key = key;
     link.href = href;
-    link.title = "Gesamtbilanz gegen diesen Gegner (Siege / Remis / Niederlagen) – Klick öffnet das Archiv";
+    link.title = "Overall record against this opponent (wins / draws / losses) — click to open the archive";
     link.replaceChildren();
     const caption = document.createElement("small");
-    caption.textContent = "Dein Score";
+    caption.textContent = "Your score";
     const values = document.createElement("b");
     [["ce-win", score.win], ["ce-sep", "/"], ["ce-draw", score.draw], ["ce-sep", "/"], ["ce-lose", score.lose]].forEach(([className, value]) => {
       const span = document.createElement("span");
@@ -304,7 +304,7 @@
     renderLifetime();
   }
 
-  /* ---------- Lichess-Review ---------- */
+  /* ---------- Lichess review ---------- */
 
   const LICHESS_CSS = `
 .ce-lichess { display: flex; width: 100%; margin-top: 8px; flex-direction: column; align-items: center; justify-content: center; gap: 0; cursor: pointer; }
@@ -316,14 +316,14 @@
     try {
       const pgn = await requestPgn();
       if (!pgn) {
-        toast("PGN der Partie konnte nicht gelesen werden.");
+        toast("Could not read the game's PGN.");
         return;
       }
       const reply = await chrome.runtime.sendMessage({ type: "IMPORT_LICHESS", pgn });
-      if (!reply?.ok) toast("Import zu Lichess fehlgeschlagen.");
+      if (!reply?.ok) toast("Could not import the game to Lichess.");
     } catch (error) {
-      console.error("ChessEnhancer: Lichess-Review konnte nicht gestartet werden.", error);
-      toast("Import zu Lichess fehlgeschlagen.");
+      console.error("ChessEnhancer: Could not start Lichess review.", error);
+      toast("Could not import the game to Lichess.");
     } finally {
       button.disabled = originalDisabled;
     }
@@ -346,7 +346,7 @@
     }
   }
 
-  /* ---------- Friends-Seite ---------- */
+  /* ---------- Friends page ---------- */
 
   let friendsStats = null;
   let friendsLoading = false;
@@ -415,7 +415,7 @@
     const context = readContext();
     if (!context || !document.querySelector(FRIENDS_ITEM_SELECTOR)) return;
     if (!friendsStats) {
-      // Nach einem Fehler 30 s warten, sonst würde der Tick alle 500 ms erneut anfragen.
+      // Wait 30 seconds after an error to avoid retrying every 500 ms.
       if (friendsLoading || Date.now() - friendsFailedAt < 30000) return;
       friendsLoading = true;
       try {
@@ -434,7 +434,7 @@
     insertFriendsRows(friendsStats, context.username);
   }
 
-  /* ---------- Quick-Buttons und Picture-in-Picture ---------- */
+  /* ---------- Quick buttons and Picture-in-Picture ---------- */
 
   const QUICK_CSS = `
 #ce-x-quick { position: fixed; top: 0; right: 0; z-index: 10000; display: flex; flex-direction: column; gap: 10px; margin: 1.2rem; }
@@ -453,13 +453,13 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     }
     const api = window.documentPictureInPicture;
     if (!api?.requestWindow) {
-      toast("Picture-in-Picture wird von diesem Browser nicht unterstützt.");
+      toast("Picture-in-Picture is not supported by this browser.");
       return;
     }
     try {
       pipWindow = await api.requestWindow({ width: 650, height: 940 });
     } catch (error) {
-      toast("Picture-in-Picture konnte nicht gestartet werden.");
+      toast("Could not start Picture-in-Picture.");
       return;
     }
     chrome.runtime.sendMessage({ type: "PIP_STATE", open: true }).catch(() => {});
@@ -478,7 +478,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     pipWindow.addEventListener("pagehide", () => {
       pipWindow = null;
       chrome.runtime.sendMessage({ type: "PIP_STATE", open: false }).catch(() => {});
-      // Die Partie lief doppelt (Fenster und Iframe); ein Neuladen synchronisiert die Seite wieder
+      // The game ran twice (in the window and iframe); reloading resynchronizes the page.
       location.reload();
     });
   }
@@ -508,8 +508,8 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       container = document.createElement("div");
       container.id = "ce-x-quick";
       container.append(
-        quickButton("menu", "ChessEnhancer-Menü öffnen", "♞", () => document.dispatchEvent(new CustomEvent(TOGGLE_MENU_EVENT))),
-        quickButton("session", "Session-Modus starten", "⚡", startSessionFromButton),
+        quickButton("menu", "Open ChessEnhancer menu", "♞", () => document.dispatchEvent(new CustomEvent(TOGGLE_MENU_EVENT))),
+        quickButton("session", "Start Session mode", "⚡", startSessionFromButton),
         quickButton("pip", "Picture-in-Picture", "⧉", togglePip)
       );
       document.body.append(container);
@@ -518,7 +518,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     pip.hidden = !isGamePath() || !window.documentPictureInPicture;
   }
 
-  /* ---------- Session-Modus ---------- */
+  /* ---------- Session mode ---------- */
 
   const SESSION_CSS = `
 #ce-x-session, #ce-x-session-result { color: #fff; font: 14px/1.4 system-ui, sans-serif; }
@@ -546,7 +546,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
 
   const sessionFinished = () => session.stats.win + session.stats.draw + session.stats.lose;
 
-  // afterGame: erst nach dem Ende einer Partie prüfen, damit ein Minuten-Ziel keine laufende Partie abbricht.
+  // afterGame: check only after a game ends so a time goal does not interrupt a game in progress.
   function sessionGoalReached(afterGame = false) {
     if (sessionConfig.unit === "losses") return session.stats.lose >= sessionConfig.goal;
     if (sessionConfig.unit === "minutes") return afterGame && Date.now() - session.startedAt >= sessionConfig.goal * 60000;
@@ -554,19 +554,19 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   }
 
   function sessionTitle() {
-    if (session.phase === "setup") return "Neue Session";
-    if (sessionConfig.unit === "losses") return `Niederlagen ${session.stats.lose} / ${sessionConfig.goal}`;
+    if (session.phase === "setup") return "New session";
+    if (sessionConfig.unit === "losses") return `Losses ${session.stats.lose} / ${sessionConfig.goal}`;
     if (sessionConfig.unit === "minutes") {
       const left = Math.max(0, Math.ceil((sessionConfig.goal * 60000 - (Date.now() - session.startedAt)) / 60000));
-      return `Noch ${left} Minute${left === 1 ? "" : "n"}`;
+      return `${left} minute${left === 1 ? "" : "s"} left`;
     }
-    return `Partie ${Math.min(sessionFinished() + (session.phase === "playing" ? 1 : 0), sessionConfig.goal)} / ${sessionConfig.goal}`;
+    return `Game ${Math.min(sessionFinished() + (session.phase === "playing" ? 1 : 0), sessionConfig.goal)} / ${sessionConfig.goal}`;
   }
 
   function saveSessionConfig() {
     return chrome.storage.local.set({ sessionConfig }).catch((error) => {
-      console.error("ChessEnhancer: Session-Einstellungen konnten nicht gespeichert werden.", error);
-      toast("Session-Einstellungen konnten nicht gespeichert werden.");
+      console.error("ChessEnhancer: Could not save session settings.", error);
+      toast("Could not save session settings.");
     });
   }
 
@@ -590,15 +590,15 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     const panel = sessionPanel();
     let body = "";
     if (session.phase === "setup") {
-      body = `<div class="ce-row"><span>Spiele</span><input type="number" min="1" data-field="goal" value="${sessionConfig.goal}">
-        <select data-field="unit"><option value="games">Partien</option><option value="minutes">Minuten</option><option value="losses">Niederlagen</option></select></div>
+      body = `<div class="ce-row"><span>Goal</span><input type="number" min="1" data-field="goal" value="${sessionConfig.goal}">
+        <select data-field="unit"><option value="games">Games</option><option value="minutes">Minutes</option><option value="losses">Losses</option></select></div>
         <div class="ce-row">${SESSION_PRESETS.map(([label, goal, unit]) => `<button type="button" data-preset="${goal}:${unit}">${label}</button>`).join("")}</div>
-        <div class="ce-row"><button type="button" data-primary data-action="start">Start</button><button type="button" data-action="close">Schließen</button></div>`;
+        <div class="ce-row"><button type="button" data-primary data-action="start">Start</button><button type="button" data-action="close">Close</button></div>`;
     } else {
-      const status = session.phase === "searching" ? "Suche Partie …" : session.phase === "between" ? `Nächste Partie in ${session.countdown}` : "Partie läuft";
+      const status = session.phase === "searching" ? "Finding a game …" : session.phase === "between" ? `Next game in ${session.countdown}` : "Game in progress";
       body = `<div>${status}</div>
         ${session.phase === "between" ? `<div class="ce-bar" style="width:${Math.max(0, session.countdown) * 33.3}%"></div>` : ""}
-        <div class="ce-row"><button type="button" data-action="pause">${session.paused ? "Fortsetzen" : "Pause"}</button><button type="button" data-action="end">Beenden</button></div>`;
+        <div class="ce-row"><button type="button" data-action="pause">${session.paused ? "Resume" : "Pause"}</button><button type="button" data-action="end">End</button></div>`;
     }
     const markup = `<h2>${sessionTitle()}</h2><div class="ce-body">${body}</div>`;
     if (panel.dataset.markup !== markup) {
@@ -637,8 +637,8 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       try {
         await setExtra("sessionMode", false);
       } catch (error) {
-        console.error("ChessEnhancer: Session-Modus konnte nicht ausgeschaltet werden.", error);
-        toast("Session-Modus konnte nicht ausgeschaltet werden.");
+        console.error("ChessEnhancer: Could not turn off Session mode.", error);
+        toast("Could not turn off Session mode.");
       }
     } else if (action === "pause") {
       session.paused = !session.paused;
@@ -663,8 +663,8 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     renderSession();
   }
 
-  // Startet eine Partie per Klick. Erkennt content.js den Button nicht als Startmöglichkeit,
-  // wird die Partie über dessen Schnittstelle trotzdem fürs tägliche Spiellimit gezählt.
+  // Starts a game with a click. If content.js does not recognize the button as a game start,
+  // count the game toward the daily limit through its API.
   function clickGameStart(selector) {
     const element = document.querySelector(selector);
     if (!element) return false;
@@ -691,7 +691,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   }
 
   function sessionAbortSearch() {
-    toast("Es konnte keine neue Partie gestartet werden.");
+    toast("Could not start a new game.");
     if (sessionFinished() > 0) sessionShowResult();
     else sessionReset("setup");
   }
@@ -750,11 +750,11 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     document.getElementById("ce-x-session")?.remove();
     const overlay = document.createElement("div");
     overlay.id = "ce-x-session-result";
-    overlay.innerHTML = `<div class="ce-card"><h2>Session beendet</h2><div class="ce-body">
-      <div class="ce-big"><div class="ce-win">${stats.win}<small>Siege</small></div><div class="ce-lose">${stats.lose}<small>Niederlagen</small></div><div>${stats.draw}<small>Remis</small></div></div>
-      <div class="ce-stats"><span>Dauer:</span><span>${formatDuration(Date.now() - session.startedAt)}</span><span>Partien:</span><span>${sessionFinished()}</span>
-      ${change === null ? "" : `<span>Wertung:</span><span>${change > 0 ? "+" : ""}${change}</span>`}<span>Längste Siegesserie:</span><span>${stats.best}</span></div>
-      <div class="ce-row"><button type="button" data-primary data-action="again">Neue Session</button><button type="button" data-action="done">Schließen</button></div></div></div>`;
+    overlay.innerHTML = `<div class="ce-card"><h2>Session complete</h2><div class="ce-body">
+      <div class="ce-big"><div class="ce-win">${stats.win}<small>Wins</small></div><div class="ce-lose">${stats.lose}<small>Losses</small></div><div>${stats.draw}<small>Draws</small></div></div>
+      <div class="ce-stats"><span>Duration:</span><span>${formatDuration(Date.now() - session.startedAt)}</span><span>Games:</span><span>${sessionFinished()}</span>
+      ${change === null ? "" : `<span>Rating:</span><span>${change > 0 ? "+" : ""}${change}</span>`}<span>Longest win streak:</span><span>${stats.best}</span></div>
+      <div class="ce-row"><button type="button" data-primary data-action="again">New session</button><button type="button" data-action="done">Close</button></div></div></div>`;
     overlay.addEventListener("click", (event) => {
       const action = event.target.closest("button")?.dataset.action;
       if (!action) return;
@@ -801,14 +801,14 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       try {
         await setExtra("sessionMode", true);
       } catch (error) {
-        console.error("ChessEnhancer: Session-Modus konnte nicht aktiviert werden.", error);
-        toast("Session-Modus konnte nicht aktiviert werden.");
+        console.error("ChessEnhancer: Could not enable Session mode.", error);
+        toast("Could not enable Session mode.");
       }
     } else if (session.phase === "setup" || session.phase === "finished") sessionReset("setup");
-    else toast("Es läuft bereits eine Session.");
+    else toast("A session is already in progress.");
   }
 
-  /* ---------- Einstellungen ---------- */
+  /* ---------- Settings ---------- */
 
   async function setExtra(key, value) {
     const saved = await chrome.storage.local.get("extras");
@@ -839,8 +839,8 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
       for (const step of [lichessTick, quickTick, sessionTick]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
-      lifetimeTick().catch((error) => console.warn("ChessEnhancer: Lifetime-Score konnte nicht aktualisiert werden.", error));
-      friendsTick().catch((error) => console.warn("ChessEnhancer: Freundeswertung konnte nicht aktualisiert werden.", error));
+      lifetimeTick().catch((error) => console.warn("ChessEnhancer: Could not update lifetime score.", error));
+      friendsTick().catch((error) => console.warn("ChessEnhancer: Could not update friends rating.", error));
     } finally {
       ticking = false;
     }
@@ -857,7 +857,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   }
 
   chrome.storage.local.get(["extras", "sessionConfig"]).then(loadSettings).catch((error) => {
-    console.error("ChessEnhancer: Zusatz-Einstellungen konnten nicht geladen werden.", error);
+    console.error("ChessEnhancer: Could not load extra settings.", error);
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local" || !changes.extras) return;

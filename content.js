@@ -18,7 +18,7 @@ const TITLE_NAMES = {
   NM: "National Master",
   WNM: "Woman National Master"
 };
-const REGION_NAMES = new Intl.DisplayNames(["de"], { type: "region" });
+const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 const PLAYER_ROW_SELECTOR = ".player-row-component";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
 const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-']";
@@ -38,21 +38,21 @@ const DAILY_GAME_LINK_SELECTOR = ".play-quick-links-play-x-min";
 const DAILY_GAME_START_SELECTOR = `${DAILY_GAME_BUTTON_SELECTOR}, ${DAILY_GAME_LINK_SELECTOR}`;
 const TIME_CONTROL_ICON_SELECTOR = "span.time-selector-icon, span.tabs-icon";
 const TIER_ROOT_CLASS = "ce-tier-on";
-// Stufen von „Bronze I“ bis „Legendary IV“, danach die drei Meistertitel
+// Tiers from "Bronze I" through "Legendary IV", followed by the three champion titles.
 const TIER_LABELS = ["🔔 Bronze", "🥄 Silver", "⚜ Gold", "⚔️ Platinum", "💎 Diamond", "👑 Champion", "🔮 Legendary"]
   .flatMap((name) => ["I", "II", "III", "IV"].map((level) => `${name} ${level}`))
   .concat(["Legendary 🏆 Champion", "Mythical 🏆 Champion"]);
 const TIER_TOP_LABEL = "✨ Supreme Champion ✨";
-// Obergrenzen (exklusiv) je Stufe in der Reihenfolge von TIER_LABELS.
-// Stand Juli 2026: Perzentile aktiver Chess.com-Spieler (Quelle: chessratinghq.com, CC BY 4.0).
-// Bronze = unteres Viertel, Silver bis 50 %, Gold bis 75 %, Platinum bis 90 %, Diamond bis 97 %, Champion bis 99 %,
-// Legendary bis 99,9 %. Für Daily gibt es keine Daten, dort gilt die Rapid-Tabelle.
+// Exclusive rating thresholds for each tier, in the order used by TIER_LABELS.
+// July 2026: Percentiles for active Chess.com players (source: chessratinghq.com, CC BY 4.0).
+// Bronze = bottom quartile, Silver up to 50%, Gold up to 75%, Platinum up to 90%, Diamond up to 97%, Champion up to 99%,
+// Legendary up to 99.9%. Daily data is unavailable, so the Rapid table is used.
 const TIER_LIMITS = {
   bullet: [180, 245, 310, 370, 425, 485, 545, 615, 695, 785, 900, 1015, 1090, 1195, 1310, 1445, 1510, 1595, 1710, 1860, 1920, 1985, 2075, 2175, 2275, 2435, 2550, 2730, 2800, 2950],
   blitz: [200, 280, 350, 415, 480, 545, 620, 695, 770, 860, 955, 1070, 1145, 1230, 1340, 1475, 1540, 1630, 1725, 1850, 1900, 1975, 2055, 2185, 2300, 2400, 2575, 2735, 2800, 2950],
   rapid: [220, 305, 380, 440, 510, 570, 640, 715, 785, 865, 950, 1055, 1120, 1200, 1300, 1430, 1495, 1570, 1665, 1810, 1860, 1915, 1995, 2065, 2115, 2190, 2285, 2365, 2500, 2700]
 };
-// Profilseiten: Wertungen, die ersetzt werden (Zeitmodus steht im Namen bzw. in der Partie-Zeile)
+// Ratings replaced on profile pages (the time control is shown in the name or game row).
 const OVERVIEW_ITEM_SELECTOR = ".overview-stats-item-info";
 const OVERVIEW_RATING_SELECTOR = ".overview-stats-item-rating";
 const HISTORY_ROW_SELECTOR = ".game-history-games-row";
@@ -61,7 +61,7 @@ const STATS_HEADER_RATING_SELECTOR = ".type-header-rating";
 const STATS_DETAIL_ITEM_SELECTOR = ".stats-details-item-component";
 const STATS_DETAIL_LABEL_SELECTOR = ".stats-details-item-label";
 const TIER_WATCH_SELECTOR = [OVERVIEW_ITEM_SELECTOR, HISTORY_ROW_SELECTOR, STATS_HEADER_RATING_SELECTOR, STATS_DETAIL_ITEM_SELECTOR].join(", ");
-// Schlüssel der ZEN-Einstellung -> CSS-Klasse an der Spielerzeile
+// ZEN setting key -> CSS class on a player row.
 const ZEN_ROW_CLASSES = {
   avatar: "ce-zen-no-avatar",
   flag: "ce-zen-no-flag",
@@ -96,8 +96,8 @@ async function loadDailyGameState() {
   const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
-  // Es gilt der höchste bekannte Stand des Tages: So bleiben eigene, noch nicht geschriebene
-  // Starts und Starts aus anderen Tabs erhalten; ein Tageswechsel setzt zurück.
+  // Keep the highest known count for the day so pending starts and starts from other tabs are retained.
+  // A new day resets the count.
   const gamesToday = dailyGameState?.date === today
     ? Math.max(storedGamesToday, dailyGameState.gamesToday)
     : storedGamesToday;
@@ -161,7 +161,7 @@ function applyDailyGameLimit() {
       if (button.dataset.ceDailyLimitOriginalTitle === undefined) {
         button.dataset.ceDailyLimitOriginalTitle = button.title;
       }
-      button.title = "Tägliches Spiellimit erreicht. Morgen kannst du wieder spielen.";
+      button.title = "Daily game limit reached. You can play again tomorrow.";
     } else {
       if (button.dataset.ceDailyLimitOriginalDisabled !== undefined) {
         button.disabled = button.dataset.ceDailyLimitOriginalDisabled === "true";
@@ -218,11 +218,11 @@ function countDailyGameStart() {
 
   dailyGameWriteQueue = dailyGameWriteQueue
     .then(recordDailyGameStart)
-    .catch((error) => console.error("ChessEnhancer: Partie konnte nicht gezählt werden.", error))
+    .catch((error) => console.error("ChessEnhancer: Could not count game.", error))
     .finally(() => {
       loadDailyGameState()
         .then(applyDailyGameLimit)
-        .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
+        .catch((error) => console.error("ChessEnhancer: Could not update game limit.", error));
     });
 }
 
@@ -267,8 +267,8 @@ function getRowUsernameElement(row) {
 function getOriginalUsername(element) {
   const current = element.textContent.trim();
   const isOurText = current === element.dataset.ceOriginalName || current === element.dataset.ceDisplayedName;
-  // chess.com kann das Element bei einer neuen Partie wiederverwenden
-  // Ein leeres Element (Name noch nicht geladen) ist kein Original und darf nicht überschrieben werden.
+  // chess.com may reuse this element for a new game.
+  // An empty element (name not loaded yet) is not an original value and must not be overwritten.
   if (current && (element.dataset.ceOriginalName === undefined || !isOurText)) {
     element.dataset.ceOriginalName = current;
     delete element.dataset.ceDisplayedName;
@@ -290,7 +290,7 @@ function getVisiblePlayers() {
 function getOriginalRating(element) {
   const current = element.textContent;
   const isOurText = current === element.dataset.ceOriginalRating || current === element.dataset.ceDisplayedRating;
-  // chess.com rendert die Wertung bei einer neuen Partie neu
+  // chess.com re-renders the rating when a new game starts.
   if (element.dataset.ceOriginalRating === undefined || (current && !isOurText)) {
     element.dataset.ceOriginalRating = current;
     delete element.dataset.ceDisplayedRating;
@@ -354,7 +354,7 @@ function updateTitle(usernameElement, settingsForPlayer) {
   }
 
   if (title.textContent !== desiredTitle) title.textContent = desiredTitle;
-  // Der native Chess.com-Tooltip zeigt sonst den Originaltitel; stattdessen greift der eigene Tooltip.
+  // The native Chess.com tooltip would show the original title, so use the custom tooltip instead.
   title.removeAttribute("v-tooltip");
   title.removeAttribute("data-tooltip-id");
   if (title.dataset.ceCustomTitle !== desiredTitle) title.dataset.ceCustomTitle = desiredTitle;
@@ -374,7 +374,7 @@ function showTitleTooltip(title) {
 
   const rect = title.getBoundingClientRect();
   const tipRect = tip.getBoundingClientRect();
-  // Oberer Spieler: Tooltip nach unten, sonst nach oben
+  // Show the tooltip below the top player's title and above other titles.
   const below = Boolean(title.closest(".board-layout-top")) || rect.top < tipRect.height + 16;
   const top = below ? rect.bottom + 8 : rect.top - tipRect.height - 8;
   const left = Math.min(Math.max(8, rect.left + rect.width / 2 - tipRect.width / 2), window.innerWidth - tipRect.width - 8);
@@ -479,7 +479,7 @@ function updateRating(row, usernameElement, settingsForPlayer) {
   rating.dataset.ceDisplayedRating = desiredRating;
 }
 
-// Zeitmodus der Seite bzw. des Partiefensters: "bullet", "blitz", "rapid" oder "daily"
+// Time control for the page or game window: "bullet", "blitz", "rapid", or "daily".
 function getTimeControl() {
   const statsMatch = location.pathname.match(/\/stats\/(?:live\/)?(bullet|blitz|rapid|daily)\b/i);
   if (statsMatch) return statsMatch[1].toLowerCase();
@@ -492,7 +492,7 @@ function getTimeControl() {
   return "daily";
 }
 
-// Zeitmodus aus Texten wie „1 min“, „3 | 2“, „10 min“, „7 days“ oder „Blitz“
+// Parse a time control from labels such as "1 min", "3 | 2", "10 min", "7 days", or "Blitz".
 function timeControlFromLabel(label) {
   const text = (label || "").trim().toLowerCase();
   if (!text) return "";
@@ -512,14 +512,14 @@ function calculateTier(ratingNumber, timeControl = getTimeControl()) {
   return index === -1 ? TIER_TOP_LABEL : TIER_LABELS[index];
 }
 
-// Vue-Seiten (z. B. animierte Zahlen) behalten ihren Textknoten; ihn zu ersetzen würde spätere Updates verlieren.
+// Vue pages (e.g. animated numbers) retain their text node; replacing it would lose later updates.
 function setElementText(element, text) {
   const only = element.childNodes.length === 1 && element.firstChild.nodeType === Node.TEXT_NODE;
   if (only) element.firstChild.nodeValue = text;
   else element.textContent = text;
 }
 
-// mask: "zen" ersetzt die Elo durch „?“, "tier" durch die Stufe, "" stellt das Original wieder her.
+// mask: "zen" replaces the rating with "?", "tier" with the tier, and "" restores the original.
 function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   if (!rating) return;
   if (rating.dataset.chessEnhancer === "rating") {
@@ -562,7 +562,7 @@ function updateRatingMask(row, mask, preserveDisplayed = false) {
   setRatingMask(row.querySelector(RATING_SELECTOR), mask, getTimeControl(), preserveDisplayed);
 }
 
-// Profil, Statistik und Spielarchiv: nur außerhalb der Spielerzeilen einer Partie
+// Profiles, stats, and game archive: only outside game player rows.
 function applyTierPages(enabled) {
   const mask = enabled ? "tier" : "";
 
@@ -590,7 +590,7 @@ function zenAppliesTo(scope, isOwn) {
   return scope === "both" || (scope === "own" && isOwn) || (scope === "opponent" && !isOwn);
 }
 
-// Unten (.board-layout-bottom) sitzt immer der eigene Spieler, auch bei gedrehtem Brett.
+// The bottom player (.board-layout-bottom) is always the local player, even when the board is flipped.
 function isOwnRow(row, rows) {
   if (row.closest(".board-layout-bottom")) return true;
   if (row.closest(".board-layout-top")) return false;
@@ -657,7 +657,7 @@ function applyRow(row, rows, zen, tierEnabled) {
   if (!usernameElement) return;
 
   const originalName = getOriginalUsername(usernameElement);
-  // Name noch nicht geladen: Element unverändert lassen, sonst geht der echte Name verloren.
+  // Name not loaded yet: leave the element unchanged so the real name is not lost.
   if (!originalName) return;
 
   const customPlayer = findCustomPlayer(originalName);
@@ -765,7 +765,7 @@ function rowFlairs(row) {
     const src = image.currentSrc || image.src;
     if (!src || !/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) continue;
 
-    const label = image.alt?.trim() || image.title?.trim() || "Chess.com-Flair";
+    const label = image.alt?.trim() || image.title?.trim() || "Chess.com flair";
     uniqueFlairs.set(src, { src, label: label.slice(0, 50) });
   }
 
@@ -803,7 +803,7 @@ function scheduleFlairCatalogCapture() {
         || image.title?.trim()
         || context?.getAttribute("aria-label")?.trim()
         || context?.textContent?.trim()
-        || "Chess.com-Flair";
+        || "Chess.com flair";
       addCatalogItem(src, label);
     }
     for (const element of document.querySelectorAll('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]')) {
@@ -821,11 +821,11 @@ function scheduleFlairCatalogCapture() {
       const flairCatalog = [...merged.values()].sort((left, right) => left.label.localeCompare(right.label));
       if (JSON.stringify(saved[FLAIR_CATALOG_KEY] || []) === JSON.stringify(flairCatalog)) return undefined;
       return chrome.storage.local.set({ [FLAIR_CATALOG_KEY]: flairCatalog });
-    }).catch((error) => console.error("ChessEnhancer: Flair-Katalog konnte nicht gespeichert werden.", error));
+    }).catch((error) => console.error("ChessEnhancer: Could not save flair catalog.", error));
   }, 500);
 }
 
-// Namen stellt applySettings wieder her; hier werden nur die übrigen Felder des alten Spielers zurückgesetzt.
+// applySettings restores names; this function resets only the old player's other fields.
 function clearOldPlayer(oldPlayer) {
   const targetUsername = normalizeUsername(oldPlayer?.username);
   if (!targetUsername) return;
@@ -849,7 +849,7 @@ function clearOldPlayer(oldPlayer) {
 
 function loadSettings() {
   return chrome.storage.local.get([...STORAGE_KEYS, FLAIR_CATALOG_KEY]).then((savedSettings) => {
-    // ZEN ist ohne gespeicherte Einstellung aus, damit Menü und Seite denselben Standard zeigen.
+    // ZEN defaults to off when unset so the menu and page use the same default.
     settings = { playerOne: {}, playerTwo: {}, zen: { enabled: false }, tier: {}, flairCatalog: [], ...savedSettings };
   });
 }
@@ -857,7 +857,7 @@ function loadSettings() {
 loadSettings()
   .then(loadDailyGameState)
   .then(applySettings)
-  .catch((error) => console.error("ChessEnhancer: Einstellungen konnten nicht geladen werden.", error));
+  .catch((error) => console.error("ChessEnhancer: Could not load settings.", error));
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
@@ -865,7 +865,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (DAILY_LIMIT_KEYS.some((key) => changes[key])) {
     loadDailyGameState()
       .then(applyDailyGameLimit)
-      .catch((error) => console.error("ChessEnhancer: Spiellimit konnte nicht aktualisiert werden.", error));
+      .catch((error) => console.error("ChessEnhancer: Could not update game limit.", error));
   }
 
   for (const key of [...STORAGE_KEYS, FLAIR_CATALOG_KEY]) {
@@ -904,7 +904,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({ applied: true });
       })
       .catch((error) => {
-        console.error("ChessEnhancer: Änderungen konnten nicht angewendet werden.", error);
+        console.error("ChessEnhancer: Could not apply changes.", error);
         sendResponse({ applied: false });
       });
     return true;
@@ -934,9 +934,9 @@ const observer = new MutationObserver((records) => {
 observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 scheduleFlairCatalogCapture();
 document.addEventListener("click", blockDailyGameStart, true);
-// Schmale Schnittstelle für menu.js und extras.js (gleiche isolierte Welt).
-// isGameStartElement/countGameStart: Der Session-Modus startet Partien ohne echten Klick;
-// damit zählt das Spiellimit sie mit, ohne erkannte Klick-Starts doppelt zu zählen.
+// Small API for menu.js and extras.js (same isolated world).
+// isGameStartElement/countGameStart: Session mode starts games without a real click,
+// so the game limit can count them without double-counting recognized click starts.
 window.__chessEnhancerApi = {
   getPageData,
   isGameStartElement: (element) => element instanceof Element && element.matches(DAILY_GAME_START_SELECTOR),

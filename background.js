@@ -1,6 +1,6 @@
 const CHESS_URL = /^https:\/\/(www\.)?chess\.com\//;
 
-// Das Toolbar-Symbol öffnet das Menü im aktuellen chess.com-Tab.
+// The toolbar button opens the menu in the current chess.com tab.
 chrome.action.onClicked.addListener(async (tab) => {
   try {
     if (!tab.id || !CHESS_URL.test(tab.url || "")) {
@@ -12,17 +12,17 @@ chrome.action.onClicked.addListener(async (tab) => {
     try {
       await chrome.tabs.sendMessage(tab.id, message);
     } catch (error) {
-      // Tab wurde vor der Erweiterung geöffnet: Skripte nachladen
+      // The tab was opened before the extension: inject the scripts.
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js", "extras.js", "menu.js"] });
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["main.js"], world: "MAIN" });
       await chrome.tabs.sendMessage(tab.id, message);
     }
   } catch (error) {
-    console.error("ChessEnhancer: Menü konnte nicht geöffnet werden.", error);
+    console.error("ChessEnhancer: Could not open the menu.", error);
   }
 });
 
-// Lichess-Import und Stummschaltung für Picture-in-Picture (Funktionen aus extras.js)
+// Lichess import and Picture-in-Picture tab muting (features from extras.js).
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "IMPORT_LICHESS" && typeof message.pgn === "string") {
     importToLichess(message.pgn)
@@ -40,9 +40,9 @@ async function importToLichess(pgn) {
   const body = new FormData();
   body.append("pgn", pgn);
   const response = await fetch("https://lichess.org/api/import", { method: "POST", headers: { Accept: "application/json" }, body });
-  if (!response.ok) throw new Error(`Lichess-Import fehlgeschlagen (${response.status})`);
+  if (!response.ok) throw new Error(`Lichess import failed (${response.status})`);
   const data = await response.json();
-  if (typeof data.url !== "string" || !data.url.startsWith("https://lichess.org/")) throw new Error("Keine Lichess-URL erhalten");
+  if (typeof data.url !== "string" || !data.url.startsWith("https://lichess.org/")) throw new Error("No Lichess URL received");
   await chrome.tabs.create({ url: data.url });
   return data.url;
 }
