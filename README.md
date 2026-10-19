@@ -38,6 +38,42 @@ In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the
 
 Tiers range from 🔔 Bronze through 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion, and 🔮 Legendary (each I–IV), followed by Legendary 🏆 Champion, Mythical 🏆 Champion, and ✨ Supreme Champion ✨. The thresholds have been updated from the original (ChessTier, around 2021) and are based on the July 2026 rating distribution of active Chess.com players (percentiles from [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze is the bottom quartile; Silver reaches 50%, Gold 75%, Platinum 90%, Diamond 97%, Champion 99%, and Legendary 99.9%. There are separate tables for Bullet, Blitz, and Rapid. Daily and Classical ratings use the Rapid table because separate thresholds are unavailable. The time control comes from the page, rating row, or game archive row (for example, “1 min”, “10 min”, or “3 days”).
 
+The ranges below show which rank each Chess.com rating (Elo) displays. Both ends of each shown range are included; the next rank starts at the next integer rating.
+
+| Rank | Bullet | Blitz | Rapid |
+|---|---:|---:|---:|
+| 🔔 Bronze I | Below 180 | Below 200 | Below 220 |
+| 🔔 Bronze II | 180–244 | 200–279 | 220–304 |
+| 🔔 Bronze III | 245–309 | 280–349 | 305–379 |
+| 🔔 Bronze IV | 310–369 | 350–414 | 380–439 |
+| 🥄 Silver I | 370–424 | 415–479 | 440–509 |
+| 🥄 Silver II | 425–484 | 480–544 | 510–569 |
+| 🥄 Silver III | 485–544 | 545–619 | 570–639 |
+| 🥄 Silver IV | 545–614 | 620–694 | 640–714 |
+| ⚜ Gold I | 615–694 | 695–769 | 715–784 |
+| ⚜ Gold II | 695–784 | 770–859 | 785–864 |
+| ⚜ Gold III | 785–899 | 860–954 | 865–949 |
+| ⚜ Gold IV | 900–1014 | 955–1069 | 950–1054 |
+| ⚔️ Platinum I | 1015–1089 | 1070–1144 | 1055–1119 |
+| ⚔️ Platinum II | 1090–1194 | 1145–1229 | 1120–1199 |
+| ⚔️ Platinum III | 1195–1309 | 1230–1339 | 1200–1299 |
+| ⚔️ Platinum IV | 1310–1444 | 1340–1474 | 1300–1429 |
+| 💎 Diamond I | 1445–1509 | 1475–1539 | 1430–1494 |
+| 💎 Diamond II | 1510–1594 | 1540–1629 | 1495–1569 |
+| 💎 Diamond III | 1595–1709 | 1630–1724 | 1570–1664 |
+| 💎 Diamond IV | 1710–1859 | 1725–1849 | 1665–1809 |
+| 👑 Champion I | 1860–1919 | 1850–1899 | 1810–1859 |
+| 👑 Champion II | 1920–1984 | 1900–1974 | 1860–1914 |
+| 👑 Champion III | 1985–2074 | 1975–2054 | 1915–1994 |
+| 👑 Champion IV | 2075–2174 | 2055–2184 | 1995–2064 |
+| 🔮 Legendary I | 2175–2274 | 2185–2299 | 2065–2114 |
+| 🔮 Legendary II | 2275–2434 | 2300–2399 | 2115–2189 |
+| 🔮 Legendary III | 2435–2549 | 2400–2574 | 2190–2284 |
+| 🔮 Legendary IV | 2550–2729 | 2575–2734 | 2285–2364 |
+| Legendary 🏆 Champion | 2730–2799 | 2735–2799 | 2365–2499 |
+| Mythical 🏆 Champion | 2800–2949 | 2800–2949 | 2500–2699 |
+| ✨ Supreme Champion ✨ | 2,950+ | 2,950+ | 2,700+ |
+
 Post-game and profile/archive rating-change deltas, plus rating-history charts on stats pages, are hidden. Standard player cards elsewhere are converted when Chess.com exposes both a username and rating. **ZEN** (“Rating as `?`”) and a custom rating take precedence over tier display. Pages only change where Chess.com exposes a numeric rating; for example, the Top Players directory currently has no rating value to replace. The idea comes from the ChessTier extension.
 
 ## Daily game limit
