@@ -645,6 +645,21 @@ function trackRankUp(rows, zen) {
   const customRating = customPlayer?.rating !== "" && customPlayer?.rating != null;
   const ownRatingHidden = zenAppliesTo(zen.rating, true);
   if (previous
+    && !customRating
+    && !ownRatingHidden
+    && ratingNumber < previous.rating
+    && current.index < previous.index) {
+    if (typeof window.__chessEnhancerRankUp?.show === "function") {
+      window.__chessEnhancerRankUp.show({
+        kind: "derank",
+        oldRank: previous.rank,
+        newRank: current.rank,
+        anchor: rating,
+        container: gameOverModal
+      });
+    }
+  }
+  if (previous
     && ratingNumber > previous.rating
     && current.index > previous.index
     && !customRating

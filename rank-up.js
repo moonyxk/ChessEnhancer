@@ -436,6 +436,9 @@ const MAJOR_IMPACT = 900;
 const MAJOR_DURATION = 6500;
 const MINOR_POP = 1400;
 const MINOR_DURATION = 2700;
+const DERANK_SINK = 380;
+const DERANK_SETTLE = 420;
+const DERANK_DURATION = 1500;
 const MAJOR_COLORS = [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff];
 
 function clamp01(value) {
@@ -1200,7 +1203,7 @@ function playRankUpSound(animation) {
   }
 }
 
-function makeMinorStage(root, oldRank, newRank, anchor, container) {
+function makeMinorStage(root, oldRank, newRank, anchor, container, withPixi = true) {
   if (!(container instanceof Element) || !container.contains(anchor)) return null;
 
   const rect = anchor.getBoundingClientRect();
@@ -1233,8 +1236,41 @@ function makeMinorStage(root, oldRank, newRank, anchor, container) {
   }
   addText(pill, "span", "pill-label", oldRank);
 
-  makePixiLayer(stage);
+  if (withPixi) makePixiLayer(stage);
   return stage;
+}
+
+// Derank: the old label sinks and fades, the new one settles in from above. No particles or sound.
+function playDerankSequence(stage, animation, anchor, newRank) {
+  const label = stage.querySelector(".pill-label");
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const hide = anchor.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60000, fill: "forwards" });
+  animation.hideAnimation = hide;
+  if (reducedMotion) {
+    label.textContent = newRank;
+    return;
+  }
+
+  const timers = [];
+  animation.timers = timers;
+  label.animate([
+    { transform: "translateY(0)", opacity: 1, filter: "none" },
+    { transform: "translateY(10px)", opacity: 0, filter: "saturate(.3)" }
+  ], { duration: DERANK_SINK, easing: "ease-in", fill: "forwards" });
+  timers.push(setTimeout(() => {
+    label.getAnimations().forEach((item) => item.cancel());
+    label.textContent = newRank;
+    label.animate([
+      { transform: "translateY(-10px)", opacity: 0 },
+      { transform: "translateY(0)", opacity: 1 }
+    ], { duration: DERANK_SETTLE, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  }, DERANK_SINK));
+  timers.push(setTimeout(() => {
+    hide.cancel();
+    anchor.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+    stage.querySelector(".pill").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
+  }, DERANK_DURATION - 350));
 }
 
 function playMinorSequence(stage, animation, anchor, newRank) {
@@ -1300,11 +1336,11 @@ function playMinorSequence(stage, animation, anchor, newRank) {
 }
 
 function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } = {}) {
-  if (kind !== "minor" && kind !== "major") throw new TypeError("Unknown rank-up animation type.");
+  if (kind !== "minor" && kind !== "major" && kind !== "derank") throw new TypeError("Unknown rank-up animation type.");
   if (typeof oldRank !== "string" || typeof newRank !== "string") {
     throw new TypeError("Rank-up animations require old and new rank labels.");
   }
-  if (kind === "minor"
+  if (kind !== "major"
     && (!(anchor instanceof Element) || !anchor.isConnected
       || !(container instanceof Element) || !container.isConnected || !container.contains(anchor))) return;
 
@@ -1319,7 +1355,7 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
 
   const stage = kind === "major"
     ? makeMajorStage(shadow, oldRank, newRank)
-    : makeMinorStage(shadow, oldRank, newRank, anchor, container);
+    : makeMinorStage(shadow, oldRank, newRank, anchor, container, kind === "minor");
   if (!stage) return;
 
   (document.documentElement || document.body).append(host);
@@ -1335,11 +1371,12 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
     hideAnimation: null,
     timers: [],
     startedAt: performance.now(),
-    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : MINOR_DURATION + 100)
+    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : (kind === "derank" ? DERANK_DURATION : MINOR_DURATION) + 100)
   };
   currentAnimation = animation;
   if (kind === "minor") playMinorSequence(stage, animation, anchor, newRank);
-  startPixiEffects(stage, kind, anchor, animation);
+  if (kind === "derank") playDerankSequence(stage, animation, anchor, newRank);
+  if (kind !== "derank") startPixiEffects(stage, kind, anchor, animation);
   if (kind === "major") startRankUpSound(animation);
 }
 
