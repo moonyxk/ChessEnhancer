@@ -307,7 +307,7 @@
   /* ---------- Lichess review ---------- */
 
   const LICHESS_CSS = `
-.ce-lichess { display: flex; width: 100%; margin-top: 8px; flex-direction: column; align-items: center; justify-content: center; gap: 0; cursor: pointer; }
+.ce-lichess { display: flex; box-sizing: border-box; width: auto; max-width: 100%; align-self: stretch; margin: 8px 0 0; padding-top: 6px; padding-bottom: 6px; height: auto; flex-direction: column; align-items: center; justify-content: center; gap: 0; cursor: pointer; }
 .ce-lichess small { font-size: 0.8em; font-weight: 500; opacity: 0.8; }`;
 
   async function openInLichess(button) {
