@@ -139,23 +139,6 @@ const STYLES = `
   letter-spacing: .22em;
   text-transform: uppercase;
 }
-.close {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 24%);
-  border-radius: 50%;
-  color: #fff;
-  background: rgb(10 12 24 / 38%);
-  font: 400 22px/1 ui-sans-serif, system-ui, sans-serif;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.close:hover { background: rgb(255 255 255 / 14%); }
 .spark {
   position: absolute;
   width: 5px;
@@ -295,10 +278,6 @@ function makeMajorStage(root, oldRank, newRank) {
   addText(card, "div", "new-rank", newRank);
   addText(card, "div", "subtitle", "New rank unlocked");
 
-  const closeButton = addText(card, "button", "close", "×");
-  closeButton.type = "button";
-  closeButton.setAttribute("aria-label", "Close rank-up animation");
-  closeButton.addEventListener("click", closeCurrentAnimation);
   return stage;
 }
 
