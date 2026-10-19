@@ -24,7 +24,7 @@ These features from **Chesscom Enhancer** are also available in ChessEnhancer:
 
 - Lifetime score against your opponent
 - Lichess review button
-- Session mode with goals for games, minutes, or losses
+- Session mode with goals for games, wins, minutes, or losses
 - Show your rating on the Friends page
 
 Lifetime score was moved to **Overview**. Colored arrows and time warnings have been removed.

@@ -84,7 +84,7 @@ Post-game and profile/archive rating-change deltas, plus rating-history charts o
 
 ## Daily game limit
 
-In **Limit**, you can see how many games have been started today and set a limit of **0** or more (default: **3**, with no maximum). Use **Game limit enabled** to turn blocking on or off at any time; when disabled, ChessEnhancer continues counting but does not block games. ChessEnhancer counts clicks on detected start options for new games, rematches, and quick games; games started automatically by **Session mode** are also counted. The counter is shared across all chess.com tabs in this browser. Once the active limit is reached, detected start buttons are disabled and quick-game links are hidden. The counter resets daily based on the browser's local date. The counter and limit are stored only in this browser's `chrome.storage.local`. A click on a start option is counted; ChessEnhancer does not verify that chess.com actually loaded the game.
+In **Limit**, you can see how many games have been started today and set a limit of **1** or more (default: **3**, with no maximum); enter **0** to disable the limit. Use **Game limit enabled** to turn blocking on or off at any time; when disabled, ChessEnhancer continues counting but does not block games. ChessEnhancer counts clicks on detected start options for new games, rematches, and quick games; games started automatically by **Session mode** are also counted. The counter is shared across all chess.com tabs in this browser. Once the active limit is reached, detected start buttons are disabled and quick-game links are hidden. The counter resets daily based on the browser's local date. The counter and limit are stored only in this browser's `chrome.storage.local`. A click on a start option is counted; ChessEnhancer does not verify that chess.com actually loaded the game.
 
 ## Extra features (Overview, Comfort, ZEN, and Limit)
 
@@ -93,7 +93,7 @@ All switches are off by default and are stored in `chrome.storage.local` under `
 - **Overview:** Lifetime score against your opponent.
 - **Comfort:** Lichess review and your rating on the Friends page.
 - **ZEN → Distractions:** Hide distracting elements.
-- **Limit → Session mode:** Set a goal in games, minutes, or losses and view a summary.
+- **Limit → Session mode:** Set a goal in games, wins, minutes, or losses and view a summary.
 
 Note: **Lichess review** sends the game's PGN to `lichess.org` only when you click the button (host permission: `https://lichess.org/api/import`). Lifetime score and Friends score use Chess.com endpoints. `main.js` runs in the page world and reads only the game state and PGN.
 

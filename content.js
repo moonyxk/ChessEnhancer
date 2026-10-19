@@ -113,14 +113,20 @@ function localDateKey(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+function normalizeDailyGameLimit(saved) {
+  const disabledByZero = saved.dailyGameLimit === 0;
+  return {
+    limit: Number.isInteger(saved.dailyGameLimit) && saved.dailyGameLimit >= 1
+      ? saved.dailyGameLimit
+      : disabledByZero ? 1 : DAILY_GAME_LIMIT_DEFAULT,
+    enabled: !disabledByZero && saved.dailyGameLimitEnabled !== false
+  };
+}
+
 async function loadDailyGameState() {
   const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
   const today = localDateKey();
-  const limit = Number.isInteger(saved.dailyGameLimit)
-    && saved.dailyGameLimit >= 0
-    ? saved.dailyGameLimit
-    : DAILY_GAME_LIMIT_DEFAULT;
-  const enabled = saved.dailyGameLimitEnabled !== false;
+  const { limit, enabled } = normalizeDailyGameLimit(saved);
   const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
@@ -146,11 +152,7 @@ async function loadDailyGameState() {
 async function recordDailyGameStart() {
   const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
   const today = localDateKey();
-  const limit = Number.isInteger(saved.dailyGameLimit)
-    && saved.dailyGameLimit >= 0
-    ? saved.dailyGameLimit
-    : DAILY_GAME_LIMIT_DEFAULT;
-  const enabled = saved.dailyGameLimitEnabled !== false;
+  const { limit, enabled } = normalizeDailyGameLimit(saved);
   const storedGamesToday = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday)
     ? Math.max(0, saved.dailyGamesToday)
     : 0;
@@ -170,6 +172,7 @@ async function recordDailyGameStart() {
   };
   await chrome.storage.local.set({
     dailyGameLimit: limit,
+    ...(saved.dailyGameLimit === 0 ? { dailyGameLimitEnabled: false } : {}),
     dailyGameDate: today,
     dailyGamesToday: gamesToday
   });

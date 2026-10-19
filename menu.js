@@ -584,7 +584,7 @@ const TEMPLATE = `
         <p class="lead">ChessEnhancer counts clicks on “New Game” and blocks other game starts when the limit is reached.</p>
         <section class="card" style="margin-bottom: 12px">
           <h3 class="card-title">Session mode</h3>
-          ${extraRow("sessionMode", "Session mode", "Automatically plays a set number of games or minutes, or until a loss, then shows a summary (panel at the bottom-right of the game page).")}
+          ${extraRow("sessionMode", "Session mode", "Automatically plays toward a goal for games, wins, minutes, or losses, then shows a summary (panel at the bottom-right of the game page).")}
         </section>
         <form id="limit-form" class="stack" novalidate>
           <section class="card">
@@ -600,10 +600,10 @@ const TEMPLATE = `
             </div>
           </section>
           <section class="card">
-            <h3 class="card-title">Games per day<small>0 or more, no maximum</small></h3>
+            <h3 class="card-title">Games per day<small>1 or more; enter 0 to disable</small></h3>
             <div class="stepper">
               <button class="btn" id="limit-minus" type="button" aria-label="Decrease limit">${icon(ICONS.minus, 16)}</button>
-              <input name="limit" type="number" min="0" step="1" inputmode="numeric" aria-label="Games per day">
+              <input name="limit" type="number" min="1" step="1" inputmode="numeric" aria-label="Games per day">
               <button class="btn" id="limit-plus" type="button" aria-label="Increase limit">${icon(ICONS.plus, 16)}</button>
             </div>
           </section>
@@ -781,16 +781,19 @@ $("#rank-up-preview").addEventListener("click", () => {
 
 function normalizeLimit(saved) {
   const today = localDateKey();
+  const disabledByZero = saved.dailyGameLimit === 0;
   return {
-    enabled: saved.dailyGameLimitEnabled !== false,
-    limit: Number.isInteger(saved.dailyGameLimit) && saved.dailyGameLimit >= 0 ? saved.dailyGameLimit : DAILY_LIMIT_DEFAULT,
+    enabled: !disabledByZero && saved.dailyGameLimitEnabled !== false,
+    limit: Number.isInteger(saved.dailyGameLimit) && saved.dailyGameLimit >= 1
+      ? saved.dailyGameLimit
+      : disabledByZero ? 1 : DAILY_LIMIT_DEFAULT,
     gamesToday: saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday) ? Math.max(0, saved.dailyGamesToday) : 0
   };
 }
 
 function setMeter(meter, { enabled, limit, gamesToday }) {
   const full = enabled && gamesToday >= limit;
-  const ratio = limit === 0 ? 1 : Math.min(1, gamesToday / limit);
+  const ratio = Math.min(1, gamesToday / limit);
   meter.firstElementChild.style.width = `${Math.round(ratio * 100)}%`;
   meter.classList.toggle("full", full);
   meter.classList.toggle("idle", !enabled);
@@ -834,7 +837,7 @@ limitSwitch.addEventListener("change", () => updateLimitEnabled(limitSwitch.chec
 function stepLimit(delta) {
   const current = Number(limitField.value);
   const base = Number.isInteger(current) && current >= 0 ? current : limitState.limit;
-  limitField.value = String(Math.max(0, base + delta));
+  limitField.value = String(Math.max(1, base + delta));
 }
 $("#limit-minus").addEventListener("click", () => stepLimit(-1));
 $("#limit-plus").addEventListener("click", () => stepLimit(1));
@@ -843,25 +846,26 @@ limitForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const limit = Number(limitField.value);
   if (!limitField.value.trim() || !Number.isInteger(limit) || limit < 0) {
-    notify("Enter a whole number of 0 or more.", true);
+    notify("Enter 0 to disable the limit or a whole number of 1 or more.", true);
     limitField.focus();
     return;
   }
 
+  const normalizedLimit = Math.max(1, limit);
+  const enabled = limit > 0 && limitSwitch.checked;
   const button = limitForm.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
     const today = localDateKey();
     const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
     const { gamesToday } = normalizeLimit(saved);
-    const enabled = limitSwitch.checked;
     await chrome.storage.local.set({
-      dailyGameLimit: limit,
+      dailyGameLimit: normalizedLimit,
       dailyGameLimitEnabled: enabled,
       dailyGameDate: today,
       dailyGamesToday: gamesToday
     });
-    renderLimit({ enabled, limit, gamesToday });
+    renderLimit({ enabled, limit: normalizedLimit, gamesToday });
     notify(enabled ? "Limit saved and applied." : "Limit saved (game limit is disabled).");
   } catch (error) {
     notify("Could not save the limit. Please try again.", true);

@@ -17,10 +17,11 @@
     rankUpSound: false
   };
   const SESSION_DEFAULT = { goal: 3, unit: "games" };
-  const SESSION_UNITS = ["games", "minutes", "losses"];
+  const SESSION_UNITS = ["games", "minutes", "losses", "wins"];
   const SESSION_PRESETS = [
     ["1 loss", 1, "losses"],
     ["3 games", 3, "games"],
+    ["3 wins", 3, "wins"],
     ["10 minutes", 10, "minutes"]
   ];
 
@@ -464,6 +465,7 @@
   // afterGame: check only after a game ends so a time goal does not interrupt a game in progress.
   function sessionGoalReached(afterGame = false) {
     if (sessionConfig.unit === "losses") return session.stats.lose >= sessionConfig.goal;
+    if (sessionConfig.unit === "wins") return session.stats.win >= sessionConfig.goal;
     if (sessionConfig.unit === "minutes") return afterGame && Date.now() - session.startedAt >= sessionConfig.goal * 60000;
     return sessionFinished() >= sessionConfig.goal;
   }
@@ -471,6 +473,7 @@
   function sessionTitle() {
     if (session.phase === "setup") return "New session";
     if (sessionConfig.unit === "losses") return `Losses ${session.stats.lose} / ${sessionConfig.goal}`;
+    if (sessionConfig.unit === "wins") return `Wins ${session.stats.win} / ${sessionConfig.goal}`;
     if (sessionConfig.unit === "minutes") {
       const left = Math.max(0, Math.ceil((sessionConfig.goal * 60000 - (Date.now() - session.startedAt)) / 60000));
       return `${left} minute${left === 1 ? "" : "s"} left`;
@@ -506,7 +509,7 @@
     let body = "";
     if (session.phase === "setup") {
       body = `<div class="ce-row"><span>Goal</span><input type="number" min="1" data-field="goal" value="${sessionConfig.goal}">
-        <select data-field="unit"><option value="games">Games</option><option value="minutes">Minutes</option><option value="losses">Losses</option></select></div>
+        <select data-field="unit"><option value="games">Games</option><option value="minutes">Minutes</option><option value="losses">Losses</option><option value="wins">Wins</option></select></div>
         <div class="ce-row">${SESSION_PRESETS.map(([label, goal, unit]) => `<button type="button" data-preset="${goal}:${unit}">${label}</button>`).join("")}</div>
         <div class="ce-row"><button type="button" data-primary data-action="start">Start</button><button type="button" data-action="close">Close</button></div>`;
     } else {
