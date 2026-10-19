@@ -22,7 +22,38 @@ const STYLES = `
   z-index: 0;
   background: radial-gradient(ellipse at 50% 46%, rgb(52 46 91 / 90%), rgb(10 12 24 / 97%) 60%, rgb(5 7 15 / 98%));
   opacity: 0;
-  animation: ce-veil-in 450ms ease-out forwards, ce-veil-out 700ms ease-in 4.15s forwards;
+  animation: ce-veil-in 700ms ease-out forwards, ce-veil-out 800ms ease-in 5.8s forwards;
+}
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse at 50% 46%, transparent 28%, rgb(0 0 0 / 82%) 100%);
+  opacity: 0;
+  animation: ce-beat 420ms ease-out 150ms 2 both, ce-vignette-out 700ms ease-out 900ms forwards;
+}
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: radial-gradient(circle at 50% 46%, #fff 0, rgb(255 238 190 / 85%) 34%, rgb(255 220 150 / 0%) 78%);
+  opacity: 0;
+  animation: ce-flash 1000ms ease-out 900ms both;
+}
+.world {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation: ce-shake 650ms linear 900ms both;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .backdrop::before {
   position: absolute;
@@ -46,7 +77,7 @@ const STYLES = `
   border-radius: 50%;
   box-shadow: 0 0 70px rgb(149 120 255 / 18%), inset 0 0 70px rgb(149 120 255 / 12%);
   opacity: 0;
-  animation: ce-ring-in 900ms cubic-bezier(.16, 1, .3, 1) 120ms forwards, ce-ring-out 700ms ease-in 4.05s forwards;
+  animation: ce-ring-in 1100ms cubic-bezier(.16, 1, .3, 1) 900ms forwards, ce-ring-out 800ms ease-in 5.7s forwards;
 }
 .ring::before, .ring::after {
   position: absolute;
@@ -80,10 +111,11 @@ const STYLES = `
   justify-content: center;
   padding: 44px 24px 52px;
   text-align: center;
-  animation: ce-card-in 850ms cubic-bezier(.16, 1, .3, 1) 90ms both, ce-card-out 600ms ease-in 4.35s forwards;
+  animation: ce-card-in 600ms ease-out 100ms both, ce-card-out 600ms ease-in 6s forwards;
 }
 .kicker {
   display: flex;
+  animation: ce-kicker 1100ms cubic-bezier(.16, 1, .3, 1) 250ms both;
   align-items: center;
   gap: 12px;
   color: #e7ce91;
@@ -107,10 +139,18 @@ const STYLES = `
   place-items: center;
   margin: 26px 0 22px;
   border: 1px solid rgb(237 208 139 / 76%);
-  background: linear-gradient(145deg, rgb(255 235 181 / 22%), rgb(110 86 190 / 24%) 48%, rgb(40 189 211 / 15%));
+  background: linear-gradient(145deg, rgb(255 235 181 / 38%), rgb(110 86 190 / 36%) 48%, rgb(40 189 211 / 24%));
   box-shadow: 0 0 0 8px rgb(237 208 139 / 5%), 0 0 54px rgb(166 139 255 / 36%), inset 0 0 28px rgb(255 232 177 / 18%);
   clip-path: polygon(50% 0, 89% 18%, 100% 53%, 80% 88%, 50% 100%, 20% 88%, 0 53%, 11% 18%);
-  animation: ce-crest-in 900ms cubic-bezier(.16, 1, .3, 1) 260ms both, ce-crest-glow 1.8s ease-in-out 1.2s infinite alternate;
+  animation: ce-crest-slam 800ms cubic-bezier(.2, 1.25, .4, 1) 880ms both, ce-crest-glow 1.8s ease-in-out 1.8s infinite alternate;
+}
+.crest::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 36%, rgb(255 255 255 / 62%) 50%, transparent 64%) 150% 0 / 250% 100% no-repeat;
+  clip-path: inherit;
+  content: "";
+  animation: ce-crest-sheen 2.6s ease-in-out 1.7s infinite;
 }
 .crest::before {
   position: absolute;
@@ -130,6 +170,7 @@ const STYLES = `
   color: rgb(226 224 240 / 70%);
   font-size: clamp(14px, 2.2vw, 18px);
   font-weight: 600;
+  animation: ce-old-in 500ms ease-out 350ms both, ce-old-shatter 400ms ease-in 900ms forwards;
 }
 .rank-arrow {
   margin: 2px 0;
@@ -137,15 +178,25 @@ const STYLES = `
   font-size: 25px;
   line-height: 1;
   text-shadow: 0 0 20px rgb(91 219 245 / 62%);
+  animation: ce-old-in 500ms ease-out 450ms both, ce-old-shatter 400ms ease-in 900ms forwards;
 }
 .new-rank {
   max-width: 100%;
-  color: #fff7dc;
   font-size: clamp(25px, 5.7vw, 48px);
   font-weight: 850;
   letter-spacing: -.035em;
-  line-height: 1.1;
-  text-shadow: 0 0 26px rgb(194 169 255 / 50%), 0 3px 16px rgb(0 0 0 / 45%);
+  line-height: 1.15;
+  filter: drop-shadow(0 0 16px rgb(194 169 255 / 55%)) drop-shadow(0 3px 10px rgb(0 0 0 / 45%));
+}
+.word { display: inline-block; white-space: nowrap; }
+.ch {
+  display: inline-block;
+  white-space: pre;
+  background: linear-gradient(180deg, #fffdf0 8%, #f7dc8f 52%, #c99a4b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ce-letter 650ms cubic-bezier(.16, 1, .3, 1) calc(1150ms + var(--i) * 45ms) both, ce-letter-shine 900ms ease-in-out calc(2300ms + var(--i) * 60ms) 2;
 }
 .subtitle {
   margin-top: 13px;
@@ -154,23 +205,8 @@ const STYLES = `
   font-weight: 800;
   letter-spacing: .22em;
   text-transform: uppercase;
+  animation: ce-subtitle 800ms cubic-bezier(.16, 1, .3, 1) 2s both;
 }
-.spark {
-  position: absolute;
-  z-index: 2;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #d7c6ff;
-  box-shadow: 0 0 12px 3px rgb(171 144 255 / 86%);
-  opacity: 0;
-  animation: ce-spark 1.9s ease-in-out infinite;
-}
-.spark-a { top: 24%; left: 21%; animation-delay: 120ms; }
-.spark-b { top: 32%; right: 19%; animation-delay: 520ms; }
-.spark-c { bottom: 27%; left: 17%; animation-delay: 840ms; }
-.spark-d { right: 24%; bottom: 22%; animation-delay: 320ms; }
-.spark-e { top: 16%; right: 36%; width: 3px; height: 3px; animation-delay: 1s; }
 .minor {
   position: fixed;
   z-index: 3;
@@ -223,13 +259,41 @@ const STYLES = `
 @keyframes ce-veil-in { to { opacity: 1; } }
 @keyframes ce-veil-out { to { opacity: 0; } }
 @keyframes ce-turn { to { transform: rotate(360deg); } }
+@keyframes ce-beat { 0% { opacity: 0; } 30% { opacity: .9; } 100% { opacity: .4; } }
+@keyframes ce-vignette-out { from { opacity: .4; } to { opacity: 0; } }
+@keyframes ce-flash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ce-shake {
+  0%, 100% { transform: none; }
+  8% { transform: translate(-13px, 7px) rotate(-.3deg); }
+  16% { transform: translate(11px, -8px) rotate(.25deg); }
+  26% { transform: translate(-8px, -5px); }
+  38% { transform: translate(6px, 5px); }
+  52% { transform: translate(-3px, 2px); }
+  72% { transform: translate(2px, -1px); }
+}
 @keyframes ce-ring-in { from { opacity: 0; transform: scale(.34) rotate(-26deg); } to { opacity: .9; transform: scale(1) rotate(0); } }
 @keyframes ce-ring-out { to { opacity: 0; transform: scale(1.14); } }
-@keyframes ce-card-in { from { opacity: 0; transform: translateY(38px) scale(.92); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes ce-card-out { to { opacity: 0; transform: translateY(-16px) scale(1.02); } }
-@keyframes ce-crest-in { from { opacity: 0; transform: scale(.55) rotate(-18deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes ce-card-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ce-card-out { to { opacity: 0; } }
+@keyframes ce-kicker { from { opacity: 0; letter-spacing: 1em; } to { opacity: 1; letter-spacing: .32em; } }
+@keyframes ce-old-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ce-old-shatter { from { opacity: 1; transform: scale(1); filter: blur(0); } to { opacity: 0; transform: scale(1.5); filter: blur(10px); } }
+@keyframes ce-crest-slam {
+  0% { opacity: 0; transform: scale(3) rotate(-30deg); filter: brightness(3); }
+  30% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1) rotate(0); filter: brightness(1); }
+}
+@keyframes ce-crest-sheen { 0% { background-position: 150% 0; } 45%, 100% { background-position: -60% 0; } }
 @keyframes ce-crest-glow { to { box-shadow: 0 0 0 13px rgb(237 208 139 / 3%), 0 0 74px rgb(166 139 255 / 58%), inset 0 0 32px rgb(255 232 177 / 30%); } }
-@keyframes ce-spark { 0%, 100% { opacity: 0; transform: translateY(12px) scale(.5); } 45% { opacity: .95; transform: translateY(-6px) scale(1.15); } }
+@keyframes ce-letter {
+  from { opacity: 0; transform: translateY(26px) scale(1.6); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes ce-letter-shine {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.8) drop-shadow(0 0 10px rgb(255 224 150 / 90%)); }
+}
+@keyframes ce-subtitle { from { opacity: 0; letter-spacing: .6em; } to { opacity: 1; letter-spacing: .22em; } }
 @keyframes ce-minor-in { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
 @keyframes ce-minor-out { to { opacity: 0; transform: translateY(-7px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) {
@@ -246,6 +310,7 @@ function closeCurrentAnimation() {
   currentAnimation = undefined;
   clearTimeout(animation.timer);
   document.removeEventListener("keydown", animation.onKeyDown, true);
+  animation.audio?.close?.().catch(() => {});
   if (animation.app) {
     animation.app.stop();
     animation.app.destroy(
@@ -386,20 +451,432 @@ function addShockwave(PIXI, app, shockwaves, x, y, radius, color, delay, life) {
   shockwaves.push({ graphic, delay, life, opacity: 0.58 });
 }
 
-function addLightRays(PIXI, app, x, y, width, height) {
+const MAJOR_IMPACT = 900;
+const MAJOR_DURATION = 6500;
+const MAJOR_COLORS = [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff];
+
+function clamp01(value) {
+  return Math.min(Math.max(value, 0), 1);
+}
+
+function easeOutCubic(value) {
+  return 1 - (1 - value) ** 3;
+}
+
+function makeGlowDot(PIXI, color, size) {
   const graphic = new PIXI.Graphics();
-  const innerRadius = 105;
-  const outerRadius = Math.hypot(width, height) * 0.72;
-  for (let index = 0; index < 28; index += 1) {
-    const angle = (Math.PI * 2 * index) / 28;
-    graphic.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
-    graphic.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
-  }
-  graphic.stroke({ width: 1.5, color: 0xffe5ad, alpha: 0.12 });
-  graphic.position.set(x, y);
-  graphic.alpha = 0;
-  app.stage.addChild(graphic);
+  graphic.circle(0, 0, size * 2.6).fill({ color, alpha: 0.12 });
+  graphic.circle(0, 0, size * 1.5).fill({ color, alpha: 0.28 });
+  graphic.circle(0, 0, size * 0.6).fill({ color: 0xffffff, alpha: 0.9 });
+  graphic.blendMode = "add";
+  graphic.visible = false;
   return graphic;
+}
+
+// A spark with its tail on the negative x axis; rotate it to the direction of travel.
+function makeStreak(PIXI, color, size) {
+  const graphic = new PIXI.Graphics();
+  graphic.poly([-size * 7, 0, 0, -size * 0.7, size * 1.2, 0, 0, size * 0.7]).fill({ color, alpha: 0.85 });
+  graphic.circle(0, 0, size * 1.1).fill({ color: 0xffffff, alpha: 0.9 });
+  graphic.blendMode = "add";
+  graphic.visible = false;
+  return graphic;
+}
+
+function makeBlur(PIXI, strength) {
+  try {
+    return [new PIXI.BlurFilter({ strength, quality: 3 })];
+  } catch (error) {
+    return null;
+  }
+}
+
+function makeRays(PIXI, count, length, color) {
+  const graphic = new PIXI.Graphics();
+  const half = (Math.PI / count) * 0.35;
+  for (let index = 0; index < count; index += 1) {
+    const angle = (Math.PI * 2 * index) / count;
+    // Nested wedges fake a gradient that is brightest near the center.
+    for (const [factor, alpha] of [[1, 0.035], [0.72, 0.04], [0.45, 0.05], [0.25, 0.06]]) {
+      graphic.poly([
+        0, 0,
+        Math.cos(angle - half) * length * factor, Math.sin(angle - half) * length * factor,
+        Math.cos(angle + half) * length * factor, Math.sin(angle + half) * length * factor
+      ]).fill({ color, alpha });
+    }
+  }
+  return graphic;
+}
+
+function buildMajorEffects(PIXI, app, { width, height, cx, cy, crestRadius, oldX, oldY, oldWidth }) {
+  const world = new PIXI.Container();
+  const behind = new PIXI.Container();
+  const front = new PIXI.Container();
+  world.addChild(behind, front);
+  app.stage.addChild(world);
+  const updaters = [];
+  const state = { impacted: false, slow: 1 };
+  const envelope = (t) => clamp01((MAJOR_DURATION - t) / 800);
+
+  // Checkerboard that lights up as a wave from the crest.
+  const cell = Math.min(Math.max(width / 16, 56), 96);
+  const squares = [];
+  const cellsX = Math.ceil(Math.max(cx, width - cx) / cell) + 1;
+  const cellsY = Math.ceil(Math.max(cy, height - cy) / cell) + 1;
+  for (let i = -cellsX; i <= cellsX; i += 1) {
+    for (let j = -cellsY; j <= cellsY; j += 1) {
+      if ((i + j) % 2 !== 0) continue;
+      const graphic = new PIXI.Graphics();
+      graphic.rect(-cell / 2, -cell / 2, cell, cell).fill((i + j) % 4 === 0 ? 0xe7ce91 : 0x9f8bff);
+      graphic.position.set(cx + i * cell, cy + j * cell);
+      graphic.blendMode = "add";
+      graphic.alpha = 0;
+      graphic.visible = false;
+      behind.addChild(graphic);
+      squares.push({ graphic, distance: Math.hypot(i * cell, j * cell) });
+    }
+  }
+  updaters.push((t) => {
+    const since = t - MAJOR_IMPACT;
+    const radius = since * 0.95;
+    const fade = envelope(t);
+    for (const square of squares) {
+      let alpha = 0;
+      if (since >= 0) {
+        const offset = (square.distance - radius) / 150;
+        alpha = 0.3 * Math.exp(-offset * offset)
+          + 0.05 * fade * (0.5 + 0.5 * Math.sin(square.distance * 0.012 - since * 0.0025));
+      }
+      square.graphic.alpha = alpha;
+      square.graphic.visible = alpha > 0.004;
+    }
+  });
+
+  // God rays.
+  const rayLength = Math.hypot(width, height) * 0.75;
+  const rays = new PIXI.Container();
+  rays.position.set(cx, cy);
+  rays.blendMode = "add";
+  const raysGold = makeRays(PIXI, 14, rayLength, 0xffdf8a);
+  const raysViolet = makeRays(PIXI, 10, rayLength, 0xa58cff);
+  rays.addChild(raysGold, raysViolet);
+  rays.filters = makeBlur(PIXI, 3);
+  rays.visible = false;
+  behind.addChild(rays);
+  updaters.push((t) => {
+    const since = t - MAJOR_IMPACT;
+    rays.visible = since >= 0;
+    if (since < 0) return;
+    rays.alpha = clamp01(since / 400) * (0.55 + 0.45 * Math.exp(-since / 900)) * envelope(t);
+    rays.scale.set(0.4 + 0.6 * easeOutCubic(clamp01(since / 800)));
+    raysGold.rotation = since * 0.00005;
+    raysViolet.rotation = -since * 0.00008;
+  });
+
+  // Central glow with a heartbeat before the impact.
+  const glow = new PIXI.Container();
+  glow.position.set(cx, cy);
+  glow.blendMode = "add";
+  const glowGraphic = new PIXI.Graphics();
+  [300, 220, 160, 110, 70, 40].forEach((radius, index) => {
+    glowGraphic.circle(0, 0, radius).fill({ color: index < 3 ? 0x9f8bff : 0xffdf8a, alpha: 0.05 + index * 0.02 });
+  });
+  glow.addChild(glowGraphic);
+  glow.filters = makeBlur(PIXI, 18);
+  behind.addChild(glow);
+  updaters.push((t) => {
+    const since = t - MAJOR_IMPACT;
+    if (since < 0) {
+      const beat = t >= 150 ? Math.max(0, 1 - ((t - 150) % 420) / 160) : 0;
+      glow.scale.set(0.2 + 0.4 * (t / MAJOR_IMPACT) ** 2 + 0.08 * beat);
+      glow.alpha = (0.35 + 0.5 * (t / MAJOR_IMPACT)) * (0.8 + 0.2 * beat);
+    } else {
+      glow.scale.set(1 + 1.6 * Math.exp(-since / 260));
+      glow.alpha = (0.4 + 0.15 * Math.sin(since * 0.003) + 0.5 * Math.exp(-since / 400)) * envelope(t);
+    }
+  });
+
+  // Shockwaves with a chromatic split, plus a lens flare.
+  const rings = new PIXI.Graphics();
+  rings.position.set(cx, cy);
+  rings.blendMode = "add";
+  front.addChild(rings);
+  const waves = [
+    { delay: 0, life: 1300, max: 560, width: 9, color: 0xff6f8f },
+    { delay: 0, life: 1300, max: 540, width: 9, color: 0x6dffb0 },
+    { delay: 0, life: 1300, max: 520, width: 9, color: 0x6aa8ff },
+    { delay: 220, life: 1700, max: 780, width: 6, color: 0xffdf8a },
+    { delay: 420, life: 2000, max: 1000, width: 3, color: 0x88e8ff }
+  ];
+  updaters.push((t) => {
+    rings.clear();
+    const since = t - MAJOR_IMPACT;
+    for (const wave of waves) {
+      const age = since - wave.delay;
+      if (age < 0 || age >= wave.life) continue;
+      const progress = age / wave.life;
+      rings.circle(0, 0, wave.max * easeOutCubic(progress)).stroke({
+        width: Math.max(1, wave.width * (1 - progress)),
+        color: wave.color,
+        alpha: 0.9 * (1 - progress)
+      });
+    }
+  });
+
+  const flare = new PIXI.Graphics();
+  flare.ellipse(0, 0, 520, 3.5).fill({ color: 0xfff2c8, alpha: 0.85 });
+  flare.ellipse(0, 0, 260, 10).fill({ color: 0xffdf8a, alpha: 0.25 });
+  flare.position.set(cx, cy);
+  flare.blendMode = "add";
+  flare.visible = false;
+  front.addChild(flare);
+  updaters.push((t) => {
+    const since = t - MAJOR_IMPACT;
+    flare.visible = since >= 0 && since < 1400;
+    if (!flare.visible) return;
+    flare.scale.set(0.2 + 1.2 * easeOutCubic(clamp01(since / 250)), 1);
+    flare.alpha = Math.exp(-since / 320);
+  });
+
+  // Rotating ornament ring around the crest.
+  const orbit = new PIXI.Container();
+  orbit.position.set(cx, cy);
+  orbit.visible = false;
+  const ticks = new PIXI.Graphics();
+  const arcs = new PIXI.Graphics();
+  const orbitRadius = crestRadius * 1.3;
+  for (let index = 0; index < 72; index += 1) {
+    const angle = (Math.PI * 2 * index) / 72;
+    const outer = orbitRadius + (index % 6 === 0 ? 14 : 7);
+    ticks.moveTo(Math.cos(angle) * orbitRadius, Math.sin(angle) * orbitRadius)
+      .lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+  }
+  ticks.stroke({ width: 1.5, color: 0xe7ce91, alpha: 0.8 });
+  const arcRadius = orbitRadius + 26;
+  for (let index = 0; index < 4; index += 1) {
+    const start = (Math.PI / 2) * index + 0.2;
+    arcs.moveTo(Math.cos(start) * arcRadius, Math.sin(start) * arcRadius)
+      .arc(0, 0, arcRadius, start, start + 0.9);
+  }
+  arcs.stroke({ width: 2, color: 0x8edff4, alpha: 0.7 });
+  orbit.addChild(ticks, arcs);
+  front.addChild(orbit);
+  updaters.push((t) => {
+    const since = t - MAJOR_IMPACT;
+    orbit.visible = since >= 100;
+    if (!orbit.visible) return;
+    const appear = easeOutCubic(clamp01((since - 100) / 800));
+    orbit.scale.set(1.8 - 0.8 * appear);
+    orbit.alpha = appear * envelope(t);
+    ticks.rotation = since * 0.0002;
+    arcs.rotation = -since * 0.00035;
+  });
+
+  // Energy flowing into the crest before the impact.
+  const inflow = Array.from({ length: 110 }, () => {
+    const particle = {
+      angle: randomBetween(0, Math.PI * 2),
+      radius: randomBetween(220, 640),
+      start: randomBetween(0, 650),
+      graphic: makeStreak(PIXI, MAJOR_COLORS[Math.floor(Math.random() * 4)], randomBetween(1.6, 3.2))
+    };
+    front.addChild(particle.graphic);
+    return particle;
+  });
+  updaters.push((t) => {
+    for (const particle of inflow) {
+      const progress = (t - particle.start) / (MAJOR_IMPACT - particle.start);
+      const graphic = particle.graphic;
+      graphic.visible = progress >= 0 && progress < 1;
+      if (!graphic.visible) continue;
+      const distance = particle.radius * (1 - progress * progress);
+      graphic.position.set(cx + Math.cos(particle.angle) * distance, cy + Math.sin(particle.angle) * distance);
+      graphic.rotation = particle.angle + Math.PI;
+      graphic.scale.set(0.6 + progress * progress * 2);
+      graphic.alpha = Math.min(progress * 4, 1) * 0.9;
+    }
+  });
+
+  // Burst sparks and shards move on slowed time right after the impact.
+  const burst = Array.from({ length: 150 }, (_, index) => {
+    const angle = randomBetween(0, Math.PI * 2);
+    const speed = randomBetween(150, 760);
+    const particle = {
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      drag: randomBetween(1.1, 2),
+      gravity: randomBetween(40, 120),
+      age: 0,
+      life: randomBetween(1400, 2600),
+      seed: randomBetween(0, 6),
+      scale: randomBetween(0.7, 1.3),
+      graphic: makeStreak(PIXI, MAJOR_COLORS[index % 4], randomBetween(1.6, 3.6))
+    };
+    front.addChild(particle.graphic);
+    return particle;
+  });
+  const shards = Array.from({ length: 30 }, () => {
+    const angle = randomBetween(-Math.PI, Math.PI);
+    const speed = randomBetween(120, 520);
+    const size = randomBetween(5, 12);
+    const graphic = new PIXI.Graphics();
+    graphic.poly([-size, size * 0.7, size * 0.2, -size, size, size * 0.4]).fill({ color: 0xe9e4ff, alpha: 0.9 });
+    graphic.visible = false;
+    front.addChild(graphic);
+    return {
+      x: oldX + randomBetween(-oldWidth / 2, oldWidth / 2),
+      y: oldY + randomBetween(-14, 14),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 120,
+      spin: randomBetween(-8, 8),
+      age: 0,
+      life: randomBetween(1300, 2000),
+      graphic
+    };
+  });
+  updaters.push((t, dt) => {
+    if (t < MAJOR_IMPACT) return;
+    state.impacted = true;
+    const since = t - MAJOR_IMPACT;
+    state.slow = since < 120 ? 0.06 : 0.06 + 0.94 * easeOutCubic(clamp01((since - 120) / 800));
+    const scaledMs = dt * state.slow;
+    const seconds = scaledMs / 1000;
+
+    for (const particle of burst) {
+      particle.age += scaledMs;
+      const graphic = particle.graphic;
+      graphic.visible = particle.age < particle.life;
+      if (!graphic.visible) continue;
+      const damping = Math.exp(-particle.drag * seconds);
+      particle.x += particle.vx * seconds;
+      particle.y += particle.vy * seconds;
+      particle.vx *= damping;
+      particle.vy = particle.vy * damping + particle.gravity * seconds;
+      const speed = Math.hypot(particle.vx, particle.vy);
+      graphic.position.set(particle.x, particle.y);
+      graphic.rotation = Math.atan2(particle.vy, particle.vx);
+      graphic.scale.set(Math.max(0.35, Math.min(speed / 160, 3.2)) * particle.scale);
+      graphic.alpha = (1 - particle.age / particle.life) ** 0.8 * (0.8 + 0.2 * Math.sin(particle.age * 0.03 + particle.seed));
+    }
+
+    for (const shard of shards) {
+      shard.age += scaledMs;
+      const graphic = shard.graphic;
+      graphic.visible = shard.age < shard.life;
+      if (!graphic.visible) continue;
+      shard.x += shard.vx * seconds;
+      shard.y += shard.vy * seconds;
+      shard.vx *= Math.exp(-0.8 * seconds);
+      shard.vy = shard.vy * Math.exp(-0.8 * seconds) + 520 * seconds;
+      graphic.position.set(shard.x, shard.y);
+      graphic.rotation += shard.spin * seconds;
+      graphic.alpha = Math.min(1, (shard.life - shard.age) / 500);
+    }
+  });
+
+  // Rising embers.
+  const embers = Array.from({ length: 80 }, () => {
+    const graphic = makeGlowDot(PIXI, [0xffb24a, 0xffdf8a, 0xff7a45][Math.floor(Math.random() * 3)], randomBetween(1.4, 2.8));
+    front.addChild(graphic);
+    return {
+      graphic,
+      start: randomBetween(1100, 5200),
+      life: randomBetween(2800, 4200),
+      x: randomBetween(0, width),
+      speed: randomBetween(50, 130),
+      sway: randomBetween(10, 40),
+      frequency: randomBetween(0.0008, 0.002)
+    };
+  });
+  updaters.push((t) => {
+    for (const ember of embers) {
+      const age = t - ember.start;
+      const graphic = ember.graphic;
+      graphic.visible = age >= 0 && age < ember.life;
+      if (!graphic.visible) continue;
+      graphic.position.set(
+        ember.x + Math.sin(age * ember.frequency) * ember.sway,
+        height + 20 - ember.speed * (age / 1000)
+      );
+      graphic.alpha = Math.min(age / 400, 1) * Math.min((ember.life - age) / 600, 1) * 0.9;
+    }
+  });
+
+  // Falling confetti.
+  const confettiColors = [0xffdf8a, 0xfff4d0, 0x9f8bff, 0x6fe0ff, 0xff8fb1];
+  const confetti = Array.from({ length: 56 }, (_, index) => {
+    const graphic = new PIXI.Graphics();
+    graphic.rect(-3, -5, randomBetween(5, 9), randomBetween(8, 14)).fill(confettiColors[index % confettiColors.length]);
+    graphic.visible = false;
+    front.addChild(graphic);
+    return {
+      graphic,
+      start: randomBetween(1000, 2600),
+      life: randomBetween(3000, 4200),
+      x: randomBetween(0, width),
+      vy: randomBetween(90, 190),
+      sway: randomBetween(14, 46),
+      frequency: randomBetween(0.001, 0.003),
+      flip: randomBetween(0.004, 0.01),
+      spin: randomBetween(-0.004, 0.004)
+    };
+  });
+  updaters.push((t) => {
+    for (const piece of confetti) {
+      const age = t - piece.start;
+      const graphic = piece.graphic;
+      graphic.visible = age >= 0 && age < piece.life;
+      if (!graphic.visible) continue;
+      graphic.position.set(piece.x + Math.sin(age * piece.frequency) * piece.sway, -20 + piece.vy * (age / 1000));
+      graphic.rotation = age * piece.spin;
+      graphic.scale.y = Math.cos(age * piece.flip);
+      graphic.alpha = Math.min(age / 300, 1) * Math.min((piece.life - age) / 500, 1);
+    }
+  });
+
+  // Faint chess pieces drifting upward.
+  const glyphs = [];
+  try {
+    ["♞", "♝", "♜", "♛", "♚", "♟", "♞"].forEach((symbol, index) => {
+      const text = new PIXI.Text({
+        text: symbol,
+        style: { fontFamily: "Georgia, 'Times New Roman', serif", fontSize: randomBetween(44, 90), fill: 0xe7ce91 }
+      });
+      text.anchor.set(0.5);
+      text.blendMode = "add";
+      text.visible = false;
+      front.addChild(text);
+      glyphs.push({
+        text,
+        start: randomBetween(900, 2600),
+        life: randomBetween(3200, 4200),
+        x: width * (0.08 + (0.84 * index) / 6),
+        speed: randomBetween(40, 70),
+        phase: randomBetween(0, 6)
+      });
+    });
+  } catch (error) {
+    glyphs.length = 0;
+  }
+  updaters.push((t) => {
+    for (const glyph of glyphs) {
+      const age = t - glyph.start;
+      glyph.text.visible = age >= 0 && age < glyph.life;
+      if (!glyph.text.visible) continue;
+      glyph.text.position.set(glyph.x, height + 60 - glyph.speed * (age / 1000));
+      glyph.text.rotation = Math.sin(age * 0.001 + glyph.phase) * 0.15;
+      glyph.text.alpha = 0.14 * Math.min(age / 600, 1) * Math.min((glyph.life - age) / 800, 1);
+    }
+  });
+
+  return {
+    update(t, dt) {
+      world.alpha = envelope(t);
+      for (const updater of updaters) updater(t, dt);
+    }
+  };
 }
 
 function updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration) {
@@ -502,39 +979,24 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
   const particles = [];
   const shockwaves = [];
   let rays = null;
-  const duration = kind === "major" ? 3600 : 1250;
+  let major = null;
+  const duration = kind === "major" ? MAJOR_DURATION : 1250;
 
   if (kind === "major") {
-    rays = addLightRays(PIXI, app, centerX, centerY, width, height);
-    addShockwave(PIXI, app, shockwaves, centerX, centerY, 78, 0xffdf8a, 0, 1350);
-    addShockwave(PIXI, app, shockwaves, centerX, centerY, 118, 0x88e8ff, 260, 1550);
-    addBurst(PIXI, app, particles, centerX, centerY, 72, {
-      minSpeed: 100, maxSpeed: 330, lift: 42, minLife: 1900, maxLife: 2900
+    const crest = stage.querySelector(".crest");
+    const oldRank = stage.querySelector(".old-rank");
+    const crestRect = crest?.getBoundingClientRect();
+    const oldRect = oldRank?.getBoundingClientRect();
+    major = buildMajorEffects(PIXI, app, {
+      width,
+      height,
+      cx: crestRect ? crestRect.left + crestRect.width / 2 : centerX,
+      cy: crestRect ? crestRect.top + crestRect.height / 2 : centerY,
+      crestRadius: crestRect ? crestRect.width / 2 : 60,
+      oldX: oldRect ? oldRect.left + oldRect.width / 2 : centerX,
+      oldY: oldRect ? oldRect.top + oldRect.height / 2 : centerY - 80,
+      oldWidth: oldRect ? Math.max(oldRect.width, 120) : 160
     });
-    addBurst(PIXI, app, particles, width * 0.2, height * 0.55, 22, {
-      delay: 300, minSpeed: 55, maxSpeed: 190, lift: 22, minLife: 1500, maxLife: 2300
-    });
-    addBurst(PIXI, app, particles, width * 0.8, height * 0.55, 22, {
-      delay: 460, minSpeed: 55, maxSpeed: 190, lift: 22, minLife: 1500, maxLife: 2300
-    });
-    for (let index = 0; index < 34; index += 1) {
-      addParticle(PIXI, app, particles, {
-        x: randomBetween(0, width),
-        y: randomBetween(-height * 0.16, height * 0.1),
-        vx: randomBetween(-28, 28),
-        vy: randomBetween(36, 115),
-        gravity: randomBetween(12, 36),
-        size: randomBetween(1.5, 3.4),
-        color: [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff][index % 4],
-        shape: (index + 1) % 3,
-        delay: randomBetween(100, 480),
-        life: randomBetween(1900, 2800),
-        rotation: randomBetween(0, Math.PI * 2),
-        spin: randomBetween(-2.8, 2.8),
-        opacity: randomBetween(0.48, 0.82),
-        scale: randomBetween(0.65, 1.1)
-      });
-    }
   } else {
     addShockwave(PIXI, app, shockwaves, centerX, centerY, 22, 0xffdf8a, 0, 850);
     addBurst(PIXI, app, particles, centerX, centerY, 20, {
@@ -543,9 +1005,15 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
     });
   }
 
-  const elapsed = { value: 0 };
+  const elapsed = { value: Math.max(0, performance.now() - (animation.startedAt || performance.now())) };
   app.ticker.add((ticker) => {
-    updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration);
+    if (major) {
+      const dt = Math.min(ticker.deltaMS, 64);
+      elapsed.value += dt;
+      major.update(elapsed.value, dt);
+    } else {
+      updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration);
+    }
     if (elapsed.value >= duration) app.stop();
   });
   app.start();
@@ -576,23 +1044,27 @@ function makeMajorStage(root, oldRank, newRank) {
   backdrop.setAttribute("aria-hidden", "true");
   stage.append(backdrop);
 
+  for (const className of ["vignette", "flash"]) {
+    const layer = document.createElement("div");
+    layer.className = className;
+    layer.setAttribute("aria-hidden", "true");
+    stage.append(layer);
+  }
+
+  const world = document.createElement("div");
+  world.className = "world";
+  stage.append(world);
+
   const ring = document.createElement("div");
   ring.className = "ring";
   ring.setAttribute("aria-hidden", "true");
-  stage.append(ring);
+  world.append(ring);
 
-  makePixiLayer(stage);
-
-  for (const className of ["spark-a", "spark-b", "spark-c", "spark-d", "spark-e"]) {
-    const spark = document.createElement("span");
-    spark.className = `spark ${className}`;
-    spark.setAttribute("aria-hidden", "true");
-    stage.append(spark);
-  }
+  makePixiLayer(world);
 
   const card = document.createElement("section");
   card.className = "card";
-  stage.append(card);
+  world.append(card);
   addText(card, "div", "kicker", "Rank up");
 
   const crest = document.createElement("div");
@@ -603,10 +1075,108 @@ function makeMajorStage(root, oldRank, newRank) {
 
   addText(card, "div", "old-rank", oldRank);
   addText(card, "div", "rank-arrow", "↑");
-  addText(card, "div", "new-rank", newRank);
+  addLetters(addText(card, "div", "new-rank", ""), newRank);
   addText(card, "div", "subtitle", "New rank unlocked");
 
   return stage;
+}
+
+function addLetters(parent, text) {
+  addText(parent, "span", "sr-only", text);
+  const visual = document.createElement("span");
+  visual.setAttribute("aria-hidden", "true");
+  parent.append(visual);
+  let index = 0;
+  text.split(" ").filter(Boolean).forEach((word, wordIndex) => {
+    if (wordIndex) {
+      visual.append(" ");
+      index += 1;
+    }
+    const wordElement = document.createElement("span");
+    wordElement.className = "word";
+    for (const character of Array.from(word)) {
+      const letter = addText(wordElement, "span", "ch", character);
+      letter.style.setProperty("--i", String(index));
+      index += 1;
+    }
+    visual.append(wordElement);
+  });
+}
+
+function playRankUpSound(animation) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    const context = new AudioContextClass();
+    animation.audio = context;
+    context.resume?.();
+    const start = context.currentTime + 0.05;
+    const master = context.createGain();
+    master.gain.value = 0.22;
+    master.connect(context.destination);
+    const impact = start + MAJOR_IMPACT / 1000;
+
+    const envelope = (gain, time, peak, duration) => {
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(peak, time + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+    };
+    const tone = (type, frequency, time, duration, peak, endFrequency) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, time);
+      if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, time + duration);
+      envelope(gain, time, peak, duration);
+      oscillator.connect(gain).connect(master);
+      oscillator.start(time);
+      oscillator.stop(time + duration + 0.05);
+    };
+
+    const riser = context.createOscillator();
+    const riserFilter = context.createBiquadFilter();
+    const riserGain = context.createGain();
+    riser.type = "sawtooth";
+    riser.frequency.setValueAtTime(110, start);
+    riser.frequency.exponentialRampToValueAtTime(440, impact);
+    riserFilter.type = "lowpass";
+    riserFilter.frequency.setValueAtTime(200, start);
+    riserFilter.frequency.exponentialRampToValueAtTime(3200, impact);
+    riserGain.gain.setValueAtTime(0.0001, start);
+    riserGain.gain.exponentialRampToValueAtTime(0.35, impact - 0.05);
+    riserGain.gain.exponentialRampToValueAtTime(0.0001, impact + 0.05);
+    riser.connect(riserFilter).connect(riserGain).connect(master);
+    riser.start(start);
+    riser.stop(impact + 0.1);
+
+    tone("sine", 75, start + 0.15, 0.22, 0.7, 42);
+    tone("sine", 75, start + 0.57, 0.22, 0.8, 42);
+    tone("sine", 130, impact, 1, 1, 34);
+
+    const noiseBuffer = context.createBuffer(1, context.sampleRate * 0.9, context.sampleRate);
+    const samples = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < samples.length; index += 1) samples[index] = Math.random() * 2 - 1;
+    const noise = context.createBufferSource();
+    const noiseFilter = context.createBiquadFilter();
+    const noiseGain = context.createGain();
+    noise.buffer = noiseBuffer;
+    noiseFilter.type = "lowpass";
+    noiseFilter.frequency.setValueAtTime(2400, impact);
+    noiseFilter.frequency.exponentialRampToValueAtTime(200, impact + 0.8);
+    envelope(noiseGain, impact, 0.6, 0.85);
+    noise.connect(noiseFilter).connect(noiseGain).connect(master);
+    noise.start(impact);
+
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((frequency, index) => {
+      const time = impact + 0.1 + index * 0.11;
+      tone("triangle", frequency, time, 1.5, 0.32);
+      tone("sine", frequency * 2, time, 1.1, 0.12);
+    });
+    tone("sine", 2093, impact + 0.7, 1.6, 0.06);
+    tone("sine", 3136, impact + 0.85, 1.6, 0.04);
+  } catch (error) {
+    console.error("ChessEnhancer: Could not play the rank-up sound.", error);
+  }
 }
 
 function makeMinorStage(root, oldRank, newRank, anchor, container) {
@@ -690,10 +1260,21 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
     host,
     onKeyDown,
     app: null,
-    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 5000 : 1900)
+    audio: null,
+    startedAt: performance.now(),
+    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : 1900)
   };
   currentAnimation = animation;
   startPixiEffects(stage, kind, anchor, animation);
+  if (kind === "major") startRankUpSound(animation);
+}
+
+function startRankUpSound(animation) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  if (typeof chrome === "undefined" || !chrome.storage?.local) return;
+  chrome.storage.local.get("extras").then((saved) => {
+    if (currentAnimation === animation && saved.extras?.rankUpSound === true) playRankUpSound(animation);
+  }).catch(() => {});
 }
 
 window.__chessEnhancerRankUp = Object.freeze({ show: showRankUp });

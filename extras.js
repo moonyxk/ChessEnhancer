@@ -15,7 +15,8 @@
     hideClutter: false,
     friendsScore: false,
     quickButtons: false,
-    sessionMode: false
+    sessionMode: false,
+    rankUpSound: false
   };
   const SESSION_DEFAULT = { goal: 3, unit: "games" };
   const SESSION_UNITS = ["games", "minutes", "losses"];

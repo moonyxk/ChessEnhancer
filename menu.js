@@ -14,7 +14,8 @@ const EXTRAS_DEFAULTS = {
   hideClutter: false,
   friendsScore: false,
   quickButtons: false,
-  sessionMode: false
+  sessionMode: false,
+  rankUpSound: false
 };
 const TOGGLE_MENU_EVENT = "chess-enhancer-toggle-menu";
 const ZEN_SCOPE_FIELDS = ["name", "rating", "avatar", "flag", "title", "flair", "captured"];
@@ -497,6 +498,7 @@ const TEMPLATE = `
               <span class="summary">Example (Rapid): 1500 → <strong>💎 Diamond II</strong></span>
               <button class="link" id="rank-up-preview" type="button">Preview${icon(ICONS.chevron, 14)}</button>
             </div>
+            ${extraRow("rankUpSound", "Rank-up sound", "Plays a short synthesized sound with the full-screen rank-up.")}
             <details class="more">
               <summary>How tiers work</summary>
               <p>Replaces ratings in games, profiles, stats, rating tables, leaderboards, member lists, Friends, and the game archive. Rating changes and history charts are hidden. Tiers use the rating distribution (July 2026) and time control.</p>
