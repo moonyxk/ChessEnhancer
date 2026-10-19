@@ -2,7 +2,7 @@
 const status = document.querySelector("#preview-status");
 
 document.querySelector("#show-minor").addEventListener("click", () => {
-  status.textContent = "Showing the low rank-up animation.";
+  status.textContent = "Showing the compact rank-up effect in the game-over modal.";
   window.__chessEnhancerRankUp.show({
     kind: "minor",
     oldRank: "💎 Diamond II",
