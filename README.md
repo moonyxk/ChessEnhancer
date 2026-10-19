@@ -14,6 +14,8 @@ A private Chrome extension for locally customizing how two players appear on che
 
 After changing extension files, reload the extension at `chrome://extensions`. Any open chess.com tabs must also be reloaded.
 
+PixiJS rank-up effects use a local PixiJS 8.22.0 bundle (`pixi.min.js`), loaded on demand when a rank-up animation appears on chess.com. The bundle does not fetch remote assets; its MIT license is included in `pixi.LICENSE`.
+
 ## ZEN mode
 
 In **ZEN**, you can anonymize and declutter a game. “Me” is the player at the bottom of the board; “Opponent” is at the top. Each option can apply to no one (**Off**), the **Opponent**, **Me**, or **Both**. Changes are saved and applied immediately.
@@ -39,6 +41,8 @@ In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the
 Tiers range from 🔔 Bronze through 🥄 Silver, ⚜ Gold, ⚔️ Platinum, 💎 Diamond, 👑 Champion, and 🔮 Legendary (each I–IV), followed by Legendary 🏆 Champion, Mythical 🏆 Champion, and ✨ Supreme Champion ✨. The thresholds have been updated from the original (ChessTier, around 2021) and are based on the July 2026 rating distribution of active Chess.com players (percentiles from [chessratinghq.com](https://chessratinghq.com/methodology), CC BY 4.0): Bronze is the bottom quartile; Silver reaches 50%, Gold 75%, Platinum 90%, Diamond 97%, Champion 99%, and Legendary 99.9%. There are separate tables for Bullet, Blitz, and Rapid. Daily and Classical ratings use the Rapid table because separate thresholds are unavailable. The time control comes from the page, rating row, or game archive row (for example, “1 min”, “10 min”, or “3 days”).
 
 At game over, an upward change in your own rating that crosses a tier threshold triggers a local animation, even when **Tier / Rank** display is off. Rank steps within one tier (for example, Diamond II → Diamond III) use a compact effect inside the game-over modal beside its rating; promotion into another tier (for example, Bronze IV → Silver I) uses a full-screen celebration. On `/game/live/…`, enabling **Tier / Rank** also replaces the modal's rating with the rank and hides its rating delta. Open **Preview** on the Tier / Rank card in **Overview** to try both animations. Rating data stays in the browser.
+
+The full-screen promotion adds a PixiJS particle burst, expanding light rings, and a soft radial flare; smaller rank steps get a compact burst around the rating. Rank labels remain HTML for accessibility, while the PixiJS canvas is decorative and respects reduced-motion settings.
 
 The ranges below show which rank each Chess.com rating (Elo) displays. Both ends of each shown range are included; the next rank starts at the next integer rating.
 

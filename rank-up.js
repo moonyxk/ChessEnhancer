@@ -19,14 +19,15 @@ const STYLES = `
 .backdrop {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 46%, rgb(52 46 91 / 82%), rgb(10 12 24 / 94%) 60%, rgb(5 7 15 / 96%));
+  z-index: 0;
+  background: radial-gradient(ellipse at 50% 46%, rgb(52 46 91 / 90%), rgb(10 12 24 / 97%) 60%, rgb(5 7 15 / 98%));
   opacity: 0;
   animation: ce-veil-in 450ms ease-out forwards, ce-veil-out 700ms ease-in 4.15s forwards;
 }
 .backdrop::before {
   position: absolute;
   inset: -60%;
-  background: repeating-conic-gradient(from 0deg, transparent 0deg 10deg, rgb(174 151 255 / 8%) 10.2deg 10.7deg, transparent 11deg 20deg);
+  background: repeating-conic-gradient(from 0deg, transparent 0deg 10deg, rgb(174 151 255 / 5%) 10.2deg 10.7deg, transparent 11deg 20deg);
   content: "";
   animation: ce-turn 22s linear infinite;
 }
@@ -38,6 +39,7 @@ const STYLES = `
 }
 .ring {
   position: absolute;
+  z-index: 1;
   width: min(82vw, 760px);
   aspect-ratio: 1;
   border: 1px solid rgb(202 185 255 / 24%);
@@ -54,8 +56,22 @@ const STYLES = `
   content: "";
 }
 .ring::after { inset: 19%; border-color: rgb(255 221 151 / 18%); }
+.pixi-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pixi-layer canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .card {
   position: relative;
+  z-index: 3;
   display: flex;
   width: min(760px, calc(100vw - 32px));
   min-height: 430px;
@@ -141,6 +157,7 @@ const STYLES = `
 }
 .spark {
   position: absolute;
+  z-index: 2;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -156,6 +173,7 @@ const STYLES = `
 .spark-e { top: 16%; right: 36%; width: 3px; height: 3px; animation-delay: 1s; }
 .minor {
   position: fixed;
+  z-index: 3;
   display: flex;
   min-width: 180px;
   max-width: min(300px, calc(100vw - 16px));
@@ -220,13 +238,22 @@ const STYLES = `
 `;
 
 let currentAnimation;
+let pixiRuntimePromise;
 
 function closeCurrentAnimation() {
-  if (!currentAnimation) return;
-  clearTimeout(currentAnimation.timer);
-  document.removeEventListener("keydown", currentAnimation.onKeyDown, true);
-  currentAnimation.host.remove();
+  const animation = currentAnimation;
+  if (!animation) return;
   currentAnimation = undefined;
+  clearTimeout(animation.timer);
+  document.removeEventListener("keydown", animation.onKeyDown, true);
+  if (animation.app) {
+    animation.app.stop();
+    animation.app.destroy(
+      { removeView: true, releaseGlobalResources: true },
+      { children: true }
+    );
+  }
+  animation.host.remove();
 }
 
 function addText(parent, tagName, className, text) {
@@ -235,6 +262,301 @@ function addText(parent, tagName, className, text) {
   element.textContent = text;
   parent.append(element);
   return element;
+}
+
+function makePixiLayer(stage) {
+  const layer = document.createElement("div");
+  layer.className = "pixi-layer";
+  layer.setAttribute("aria-hidden", "true");
+  stage.append(layer);
+  return layer;
+}
+
+function loadPixiRuntime() {
+  if (window.PIXI?.Application && window.PIXI?.Graphics) return Promise.resolve(window.PIXI);
+  if (pixiRuntimePromise) return pixiRuntimePromise;
+  if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
+    return Promise.reject(new Error("Chrome runtime messaging is unavailable."));
+  }
+
+  pixiRuntimePromise = chrome.runtime.sendMessage({ type: "LOAD_RANK_UP_PIXI" })
+    .then((response) => {
+      const pixi = window.PIXI;
+      if (!response?.ok || !pixi?.Application || !pixi?.Graphics) {
+        throw new Error(response?.error || "The PixiJS runtime is unavailable.");
+      }
+      return pixi;
+    })
+    .catch((error) => {
+      pixiRuntimePromise = undefined;
+      throw error;
+    });
+
+  return pixiRuntimePromise;
+}
+
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function addParticle(PIXI, app, particles, {
+  x,
+  y,
+  vx,
+  vy,
+  gravity,
+  size,
+  color,
+  shape,
+  delay,
+  life,
+  rotation,
+  spin,
+  opacity,
+  scale
+}) {
+  const graphic = new PIXI.Graphics();
+  if (shape === 0) {
+    graphic.circle(0, 0, size).fill(color);
+  } else if (shape === 1) {
+    graphic.poly([
+      -size * 0.5, 0,
+      0, -size * 1.4,
+      size * 0.5, 0,
+      0, size * 1.4
+    ], true).fill(color);
+  } else {
+    graphic.star(0, 0, 4, size * 1.35, size * 0.38).fill(color);
+  }
+  graphic.circle(0, 0, size * 0.2).fill({ color: 0xffffff, alpha: 0.75 });
+  graphic.position.set(x, y);
+  graphic.scale.set(scale);
+  graphic.alpha = 0;
+  graphic.visible = false;
+  app.stage.addChild(graphic);
+  particles.push({ graphic, x, y, vx, vy, gravity, delay, life, rotation, spin, opacity, scale });
+}
+
+function addBurst(PIXI, app, particles, x, y, count, options) {
+  const {
+    delay = 0,
+    minSpeed = 90,
+    maxSpeed = 260,
+    lift = 30,
+    minGravity = 55,
+    maxGravity = 115,
+    minLife = 1500,
+    maxLife = 2500
+  } = options;
+
+  for (let index = 0; index < count; index += 1) {
+    const angle = randomBetween(0, Math.PI * 2);
+    const speed = randomBetween(minSpeed, maxSpeed);
+    const size = randomBetween(1.8, 4.2);
+    addParticle(PIXI, app, particles, {
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - lift,
+      gravity: randomBetween(minGravity, maxGravity),
+      size,
+      color: [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff][index % 4],
+      shape: index % 3,
+      delay: delay + randomBetween(0, 120),
+      life: randomBetween(minLife, maxLife),
+      rotation: randomBetween(0, Math.PI * 2),
+      spin: randomBetween(-3.2, 3.2),
+      opacity: randomBetween(0.62, 0.98),
+      scale: randomBetween(0.7, 1.25)
+    });
+  }
+}
+
+function addShockwave(PIXI, app, shockwaves, x, y, radius, color, delay, life) {
+  const graphic = new PIXI.Graphics();
+  graphic.circle(0, 0, radius).stroke({ width: 1.5, color, alpha: 0.55 });
+  graphic.position.set(x, y);
+  graphic.scale.set(0.35);
+  graphic.alpha = 0;
+  app.stage.addChild(graphic);
+  shockwaves.push({ graphic, delay, life, opacity: 0.58 });
+}
+
+function addLightRays(PIXI, app, x, y, width, height) {
+  const graphic = new PIXI.Graphics();
+  const innerRadius = 105;
+  const outerRadius = Math.hypot(width, height) * 0.72;
+  for (let index = 0; index < 28; index += 1) {
+    const angle = (Math.PI * 2 * index) / 28;
+    graphic.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
+    graphic.lineTo(Math.cos(angle) * outerRadius, Math.sin(angle) * outerRadius);
+  }
+  graphic.stroke({ width: 1.5, color: 0xffe5ad, alpha: 0.12 });
+  graphic.position.set(x, y);
+  graphic.alpha = 0;
+  app.stage.addChild(graphic);
+  return graphic;
+}
+
+function updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration) {
+  const time = Math.min(ticker.deltaMS, 64);
+  elapsed.value += time;
+
+  for (const particle of particles) {
+    const age = elapsed.value - particle.delay;
+    if (age < 0 || age >= particle.life) {
+      particle.graphic.visible = false;
+      continue;
+    }
+    const seconds = age / 1000;
+    const fadeIn = Math.min(age / 110, 1);
+    const fadeOut = Math.min((particle.life - age) / 320, 1);
+    particle.graphic.visible = true;
+    particle.graphic.position.set(
+      particle.x + particle.vx * seconds,
+      particle.y + particle.vy * seconds + 0.5 * particle.gravity * seconds * seconds
+    );
+    particle.graphic.rotation = particle.rotation + particle.spin * seconds;
+    particle.graphic.scale.set(particle.scale * (1 - Math.min(age / particle.life, 1) * 0.28));
+    particle.graphic.alpha = particle.opacity * fadeIn * fadeOut;
+  }
+
+  for (const shockwave of shockwaves) {
+    const age = elapsed.value - shockwave.delay;
+    if (age < 0 || age >= shockwave.life) {
+      shockwave.graphic.visible = false;
+      continue;
+    }
+    const progress = age / shockwave.life;
+    shockwave.graphic.visible = true;
+    shockwave.graphic.scale.set(0.35 + progress * 2.1);
+    shockwave.graphic.alpha = shockwave.opacity * (1 - progress);
+  }
+
+  if (rays) {
+    const progress = Math.min(elapsed.value / duration, 1);
+    rays.rotation = elapsed.value * 0.000025;
+    rays.alpha = 0.22 * (1 - progress);
+  }
+}
+
+async function mountPixiEffects(stage, kind, anchor, animation) {
+  const PIXI = await loadPixiRuntime();
+  if (currentAnimation !== animation) return;
+
+  const layer = stage.querySelector(".pixi-layer");
+  if (!layer) return;
+
+  const app = new PIXI.Application();
+  try {
+    await app.init({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      resizeTo: window,
+      backgroundAlpha: 0,
+      antialias: true,
+      autoDensity: true,
+      autoStart: false,
+      resolution: Math.min(window.devicePixelRatio || 1, 1.5),
+      preference: "webgl"
+    });
+  } catch (error) {
+    if (app.renderer) {
+      app.destroy(
+        { removeView: true, releaseGlobalResources: true },
+        { children: true }
+      );
+    }
+    throw error;
+  }
+
+  if (currentAnimation !== animation || !stage.isConnected) {
+    app.destroy(
+      { removeView: true, releaseGlobalResources: true },
+      { children: true }
+    );
+    return;
+  }
+
+  animation.app = app;
+  app.canvas.setAttribute("aria-hidden", "true");
+  app.canvas.tabIndex = -1;
+  app.canvas.style.cssText = "display: block; width: 100%; height: 100%; pointer-events: none;";
+  layer.append(app.canvas);
+
+  const width = app.screen.width || window.innerWidth;
+  const height = app.screen.height || window.innerHeight;
+  const anchorRect = kind === "minor" && anchor?.isConnected
+    ? anchor.getBoundingClientRect()
+    : null;
+  const centerX = anchorRect
+    ? anchorRect.left + anchorRect.width / 2
+    : width / 2;
+  const centerY = anchorRect
+    ? anchorRect.top + anchorRect.height / 2
+    : height * 0.45;
+  const particles = [];
+  const shockwaves = [];
+  let rays = null;
+  const duration = kind === "major" ? 3600 : 1250;
+
+  if (kind === "major") {
+    rays = addLightRays(PIXI, app, centerX, centerY, width, height);
+    addShockwave(PIXI, app, shockwaves, centerX, centerY, 78, 0xffdf8a, 0, 1350);
+    addShockwave(PIXI, app, shockwaves, centerX, centerY, 118, 0x88e8ff, 260, 1550);
+    addBurst(PIXI, app, particles, centerX, centerY, 72, {
+      minSpeed: 100, maxSpeed: 330, lift: 42, minLife: 1900, maxLife: 2900
+    });
+    addBurst(PIXI, app, particles, width * 0.2, height * 0.55, 22, {
+      delay: 300, minSpeed: 55, maxSpeed: 190, lift: 22, minLife: 1500, maxLife: 2300
+    });
+    addBurst(PIXI, app, particles, width * 0.8, height * 0.55, 22, {
+      delay: 460, minSpeed: 55, maxSpeed: 190, lift: 22, minLife: 1500, maxLife: 2300
+    });
+    for (let index = 0; index < 34; index += 1) {
+      addParticle(PIXI, app, particles, {
+        x: randomBetween(0, width),
+        y: randomBetween(-height * 0.16, height * 0.1),
+        vx: randomBetween(-28, 28),
+        vy: randomBetween(36, 115),
+        gravity: randomBetween(12, 36),
+        size: randomBetween(1.5, 3.4),
+        color: [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff][index % 4],
+        shape: (index + 1) % 3,
+        delay: randomBetween(100, 480),
+        life: randomBetween(1900, 2800),
+        rotation: randomBetween(0, Math.PI * 2),
+        spin: randomBetween(-2.8, 2.8),
+        opacity: randomBetween(0.48, 0.82),
+        scale: randomBetween(0.65, 1.1)
+      });
+    }
+  } else {
+    addShockwave(PIXI, app, shockwaves, centerX, centerY, 22, 0xffdf8a, 0, 850);
+    addBurst(PIXI, app, particles, centerX, centerY, 20, {
+      minSpeed: 45, maxSpeed: 145, lift: 18, minGravity: 35, maxGravity: 75,
+      minLife: 720, maxLife: 1120
+    });
+  }
+
+  const elapsed = { value: 0 };
+  app.ticker.add((ticker) => {
+    updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration);
+    if (elapsed.value >= duration) app.stop();
+  });
+  app.start();
+}
+
+function startPixiEffects(stage, kind, anchor, animation) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const pixiIsPreloaded = window.PIXI?.Application && window.PIXI?.Graphics;
+  if (!pixiIsPreloaded && !/^https:\/\/(www\.)?chess\.com\//.test(window.location.href)) return;
+
+  mountPixiEffects(stage, kind, anchor, animation).catch((error) => {
+    if (currentAnimation === animation) {
+      console.error("ChessEnhancer: Could not start PixiJS rank-up effects; the CSS animation will continue.", error);
+    }
+  });
 }
 
 function makeMajorStage(root, oldRank, newRank) {
@@ -254,6 +576,8 @@ function makeMajorStage(root, oldRank, newRank) {
   ring.className = "ring";
   ring.setAttribute("aria-hidden", "true");
   stage.append(ring);
+
+  makePixiLayer(stage);
 
   for (const className of ["spark-a", "spark-b", "spark-c", "spark-d", "spark-e"]) {
     const spark = document.createElement("span");
@@ -294,6 +618,7 @@ function makeMinorStage(root, oldRank, newRank, anchor, container) {
   stage.setAttribute("aria-live", "polite");
   stage.setAttribute("aria-atomic", "true");
   root.append(stage);
+  makePixiLayer(stage);
 
   const badge = document.createElement("div");
   badge.className = "minor";
@@ -357,11 +682,14 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
     if (event.key === "Escape") closeCurrentAnimation();
   };
   document.addEventListener("keydown", onKeyDown, true);
-  currentAnimation = {
+  const animation = {
     host,
     onKeyDown,
+    app: null,
     timer: setTimeout(closeCurrentAnimation, kind === "major" ? 5000 : 1900)
   };
+  currentAnimation = animation;
+  startPixiEffects(stage, kind, anchor, animation);
 }
 
 window.__chessEnhancerRankUp = Object.freeze({ show: showRankUp });

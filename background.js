@@ -22,8 +22,24 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
-// Lichess import and Picture-in-Picture tab muting (features from extras.js).
+// Rank-up rendering, Lichess import, and Picture-in-Picture tab muting.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "LOAD_RANK_UP_PIXI") {
+    if (!sender.tab?.id || !CHESS_URL.test(sender.url || "")) {
+      sendResponse({ ok: false });
+      return false;
+    }
+
+    const target = { tabId: sender.tab.id };
+    if (Number.isInteger(sender.frameId)) target.frameIds = [sender.frameId];
+    chrome.scripting.executeScript({ target, files: ["pixi.min.js"] })
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => {
+        console.error("ChessEnhancer: Could not load PixiJS rank-up effects.", error);
+        sendResponse({ ok: false });
+      });
+    return true;
+  }
   if (message?.type === "OPEN_RANK_UP_PREVIEW") {
     chrome.tabs.create({ url: chrome.runtime.getURL("rank-up-preview.html") })
       .then(() => sendResponse({ ok: true }))
