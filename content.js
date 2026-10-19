@@ -709,10 +709,12 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   if (mask === "zen") {
     desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
   } else if (mask === "tier") {
-    const ratingValue = originalRating.replace(/,/g, "").match(/\d+(?:\.\d+)?/)?.[0];
-    const ratingNumber = Number(ratingValue);
+    const ratingText = originalRating.match(/\d[\d,.]*/)?.[0];
+    const ratingNumber = Number(ratingText?.replace(/,/g, ""));
     if (Number.isFinite(ratingNumber) && ratingNumber > 0) {
-      desiredRating = originalRating.replace(/\d[\d,.]*/, calculateTier(ratingNumber, timeControl));
+      const tier = calculateTier(ratingNumber, timeControl);
+      const tierLabel = tier === TIER_TOP_LABEL ? `${tier} · ${ratingText}` : tier;
+      desiredRating = originalRating.replace(/\d[\d,.]*/, tierLabel);
     }
   }
 
