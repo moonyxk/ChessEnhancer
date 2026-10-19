@@ -236,6 +236,34 @@ const STYLES = `
   opacity: 0;
 }
 .pill-label { position: relative; display: block; }
+.sad-top, .sad-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.sad-top { bottom: 100%; line-height: 1; }
+.sad-bottom { top: 100%; height: 0; }
+.sad-cloud { display: inline-block; font-size: 15px; opacity: 0; filter: grayscale(.4); }
+.sad-drop {
+  position: absolute;
+  width: 4px;
+  height: 7px;
+  margin-left: -2px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: #7db8ff;
+  opacity: 0;
+}
+.sad-top .sad-drop { bottom: -3px; height: 6px; }
+.sad-bottom .sad-drop { left: 50%; top: 0; width: 5px; height: 8px; margin-left: -2.5px; }
+.sad-emoji {
+  position: fixed;
+  z-index: 2;
+  line-height: 1;
+  transform: translate(-30%, -75%);
+  opacity: 0;
+}
 @keyframes ce-veil-in { to { opacity: 1; } }
 @keyframes ce-veil-out { to { opacity: 0; } }
 @keyframes ce-turn { to { transform: rotate(360deg); } }
@@ -438,7 +466,8 @@ const MINOR_POP = 1400;
 const MINOR_DURATION = 2700;
 const DERANK_SINK = 380;
 const DERANK_SETTLE = 420;
-const DERANK_DURATION = 1500;
+const DERANK_DURATION = 2100;
+const DERANK_MAX_STAY = 120000;
 const MAJOR_COLORS = [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff];
 
 function clamp01(value) {
@@ -1240,20 +1269,65 @@ function makeMinorStage(root, oldRank, newRank, anchor, container, withPixi = tr
   return stage;
 }
 
-// Derank: the old label sinks and fades, the new one settles in from above. No particles or sound.
-function playDerankSequence(stage, animation, anchor, newRank) {
+// Derank: the old label sinks, the new one settles in while the pill sighs, a small rain cloud and a tear
+// appear, and a sad emoji stays at the rating until the game-over modal closes. No particles or sound.
+function playDerankSequence(stage, animation, anchor, newRank, container) {
+  const pill = stage.querySelector(".pill");
   const label = stage.querySelector(".pill-label");
+  const position = stage.querySelector(".minor-pos");
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const timers = [];
+  animation.timers = timers;
 
-  const hide = anchor.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60000, fill: "forwards" });
-  animation.hideAnimation = hide;
+  const emoji = addText(stage, "span", "sad-emoji", "😢");
+  emoji.setAttribute("aria-hidden", "true");
+  emoji.style.fontSize = getComputedStyle(anchor).fontSize;
+  const placeEmoji = () => {
+    const rect = anchor.getBoundingClientRect();
+    emoji.style.left = `${rect.right}px`;
+    emoji.style.top = `${rect.top}px`;
+    return rect;
+  };
+
+  // The emoji stays until the modal closes; the long-lived timer is replaced by this watcher.
+  const watch = () => {
+    const rect = placeEmoji();
+    if (!anchor.isConnected || !container?.isConnected || (!rect.width && !rect.height)) {
+      closeCurrentAnimation();
+      return;
+    }
+    animation.timer = setTimeout(watch, 400);
+  };
+  const showEmoji = () => {
+    placeEmoji();
+    emoji.animate([
+      { opacity: 0, transform: "translate(-30%, -40%) scale(.6)" },
+      { opacity: 1, transform: "translate(-30%, -75%) scale(1)" }
+    ], { duration: 450, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "forwards" });
+    clearTimeout(animation.timer);
+    animation.timer = setTimeout(watch, 400);
+  };
+
   if (reducedMotion) {
-    label.textContent = newRank;
+    pill.remove();
+    emoji.style.opacity = "1";
+    clearTimeout(animation.timer);
+    animation.timer = setTimeout(watch, 400);
     return;
   }
 
-  const timers = [];
-  animation.timers = timers;
+  const hide = anchor.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60000, fill: "forwards" });
+  animation.hideAnimation = hide;
+
+  const top = document.createElement("span");
+  top.className = "sad-top";
+  top.setAttribute("aria-hidden", "true");
+  const cloud = addText(top, "span", "sad-cloud", "☁️");
+  const bottom = document.createElement("span");
+  bottom.className = "sad-bottom";
+  bottom.setAttribute("aria-hidden", "true");
+  position.append(top, bottom);
+
   label.animate([
     { transform: "translateY(0)", opacity: 1, filter: "none" },
     { transform: "translateY(10px)", opacity: 0, filter: "saturate(.3)" }
@@ -1265,12 +1339,49 @@ function playDerankSequence(stage, animation, anchor, newRank) {
       { transform: "translateY(-10px)", opacity: 0 },
       { transform: "translateY(0)", opacity: 1 }
     ], { duration: DERANK_SETTLE, easing: "cubic-bezier(.22, 1, .36, 1)" });
+    // Sigh: the pill sags a little and slowly recovers.
+    pill.animate([
+      { transform: "translateY(0) scale(1)" },
+      { transform: "translateY(2px) scale(.96)", offset: 0.4 },
+      { transform: "translateY(0) scale(1)" }
+    ], { duration: 1200, easing: "ease-in-out" });
   }, DERANK_SINK));
+
+  // Rain cloud: fades in above the pill and drops fall onto it.
+  cloud.animate([
+    { opacity: 0, transform: "translateY(-4px)" },
+    { opacity: 0.9, transform: "translateY(0)", offset: 0.2 },
+    { opacity: 0.9, transform: "translateY(0)", offset: 0.8 },
+    { opacity: 0, transform: "translateY(-2px)" }
+  ], { duration: 1500, delay: 150, easing: "ease-out", fill: "forwards" });
+  [-8, 2, 10].forEach((offset, index) => {
+    const drop = document.createElement("span");
+    drop.className = "sad-drop";
+    drop.style.left = `calc(50% + ${offset}px)`;
+    top.append(drop);
+    drop.animate([
+      { opacity: 0, transform: "translateY(0)" },
+      { opacity: 0.9, transform: "translateY(3px)", offset: 0.2 },
+      { opacity: 0, transform: "translateY(15px)" }
+    ], { duration: 550, delay: 400 + index * 170, iterations: 2, easing: "ease-in", fill: "both" });
+  });
+
+  // Tear: a single drop slips off below the pill.
+  const tear = document.createElement("span");
+  tear.className = "sad-drop";
+  bottom.append(tear);
+  tear.animate([
+    { opacity: 0, transform: "translateY(-8px) scale(.6)" },
+    { opacity: 0.95, transform: "translateY(-2px) scale(1)", offset: 0.25 },
+    { opacity: 0, transform: "translateY(16px) scale(1)" }
+  ], { duration: 800, delay: 800, easing: "ease-in", fill: "both" });
+
   timers.push(setTimeout(() => {
     hide.cancel();
     anchor.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
-    stage.querySelector(".pill").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
-  }, DERANK_DURATION - 350));
+    pill.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" });
+    showEmoji();
+  }, DERANK_DURATION));
 }
 
 function playMinorSequence(stage, animation, anchor, newRank) {
@@ -1371,11 +1482,11 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
     hideAnimation: null,
     timers: [],
     startedAt: performance.now(),
-    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : (kind === "derank" ? DERANK_DURATION : MINOR_DURATION) + 100)
+    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : kind === "derank" ? DERANK_MAX_STAY : MINOR_DURATION + 100)
   };
   currentAnimation = animation;
   if (kind === "minor") playMinorSequence(stage, animation, anchor, newRank);
-  if (kind === "derank") playDerankSequence(stage, animation, anchor, newRank);
+  if (kind === "derank") playDerankSequence(stage, animation, anchor, newRank, container);
   if (kind !== "derank") startPixiEffects(stage, kind, anchor, animation);
   if (kind === "major") startRankUpSound(animation);
 }
