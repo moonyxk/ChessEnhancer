@@ -1,5 +1,5 @@
-// Zusatzfunktionen für Partien und Seite (Lifetime Score, Pfeile, Zeitwarnung, Lichess-Review, Session-Modus u. a.).
-// Alle Schalter stehen in chrome.storage.local unter "extras" und werden im Menü (Bereiche Partie, Komfort, ZEN, Limit) gesetzt.
+// Zusatzfunktionen für Partien und Seite (Lifetime Score, Lichess-Review, Session-Modus u. a.).
+// Alle Schalter stehen in chrome.storage.local unter "extras" und werden im Menü gesetzt.
 (() => {
   "use strict";
   if (window.__chessEnhancerExtrasLoaded) return;
@@ -11,10 +11,6 @@
 
   const EXTRAS_DEFAULTS = {
     lifetimeScore: false,
-    arrows: false,
-    timeWarning: false,
-    timeWarningFullGame: false,
-    timeWarningBeep: false,
     lichessReview: false,
     hideClutter: false,
     friendsScore: false,
@@ -30,10 +26,6 @@
   ];
 
   const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
-  const BOARD_SELECTOR = "#board-single";
-  // Je nach Seite heißt das Brett anders (z. B. #board-play-computer, #board-analysis-board).
-  const boardElement = () => document.querySelector(BOARD_SELECTOR) || document.querySelector("wc-chess-board");
-  const CLOCK_SELECTOR = ".clock-component";
   const REVIEW_BUTTON_SELECTOR = [
     '[data-cy="sidebar-game-review-button"]',
     '[data-cy="game-over-modal-game-review-button"]',
@@ -127,14 +119,6 @@
     return match ? Number(match[0]) : null;
   }
 
-  function clockSeconds(side) {
-    const text = document.querySelector(`#board-layout-player-${side} ${CLOCK_SELECTOR}`)?.textContent?.trim();
-    if (!text) return null;
-    const parts = text.split(":").map(Number);
-    if (parts.length < 2 || parts.some(Number.isNaN)) return null;
-    return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
-  }
-
   /* ---------- Brücke zur Seitenwelt (main.js) ---------- */
 
   const NO_GAME = { hasGame: false, isGameOver: false, result: "*", moveCount: 0, white: "", black: "" };
@@ -147,7 +131,7 @@
 
   function myColor(state) {
     // Kontext-Skript (eingeloggte Nutzer) hat Vorrang; sonst gilt: unten sitzt immer man selbst.
-    // So funktionieren die Zeitfunktionen auch, wenn das Kontext-Skript keinen Nutzer mehr liefert.
+    // So funktioniert die Zuordnung auch, wenn das Kontext-Skript keinen Nutzer mehr liefert.
     const me = readContext()?.username.toLowerCase() || playerName("bottom").toLowerCase();
     if (!me) return null;
     if (state.white.toLowerCase() === me) return "white";
@@ -190,7 +174,6 @@
     const ended = previous.hasGame && next.hasGame && !previous.isGameOver && next.isGameOver
       && previous.white === next.white && previous.black === next.black;
     if (ended && isMyLiveView(next)) onGameEnded(next);
-    if (previous.isGameOver !== next.isGameOver || previous.hasGame !== next.hasGame) syncLowTimeReplacement();
     if (!previous.hasGame || previous.isGameOver !== next.isGameOver || previous.white !== next.white) onGameStarted(next);
     tick();
   }
@@ -199,7 +182,6 @@
     if (event.source !== window || event.origin !== location.origin || event.data?.source !== FROM_MAIN) return;
     const { type } = event.data;
     if (type === "GAME_STATE") handleGameState(event.data.state ?? NO_GAME);
-    else if (type === "LOW_TIME") onLowTime();
     else if (type === "PGN" && Number.isSafeInteger(event.data.id) && typeof event.data.pgn === "string") {
       pendingPgn.get(event.data.id)?.(event.data.pgn);
       pendingPgn.delete(event.data.id);
@@ -320,199 +302,6 @@
     if (!settings.lifetimeScore || !lifetime.score || !result) return;
     lifetime.score = { ...lifetime.score, [result]: lifetime.score[result] + 1 };
     renderLifetime();
-  }
-
-  /* ---------- Pfeile ---------- */
-
-  const ARROW_COLORS = ["#a2d060", "#40c9c6", "#d46aff", "#f5a623", "#7c3aed"];
-  // Farben: .arrows/.arrow liegt je nach Brett-Variante im Dokument oder im Shadow-Root von
-  // wc-chess-board; Styles aus dem Dokument wirken nicht in Shadow-Roots (und umgekehrt).
-  // Daher: Farben sowohl ins Dokument (hier) als auch per syncArrowShadowStyles in Shadow-Roots.
-  const ARROWS_COLORS_CSS = ARROW_COLORS
-    .map((color, index) => `.arrows .arrow:nth-child(10n + ${index * 2 + 1}), .arrows .arrow:nth-child(10n + ${index * 2 + 2}) { fill: ${color} !important; stroke: ${color} !important; }`)
-    .join("\n");
-  const ARROWS_CSS = `
-${ARROWS_COLORS_CSS}
-.ce-arrow-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 1px 5px; border-radius: 9999px; color: #0e283d; background: #fff; font-size: 1.3rem; font-weight: 700; line-height: 1.2; pointer-events: none; }`;
-  let arrowsContainer = null;
-  let arrowsObserver = null;
-  let arrowsBoard = null;
-  let arrowsAnchor = null;
-  let arrowAnchorPosition = null;
-
-  // .arrows sitzt im Shadow-Root des Bretts; ohne Shadow-DOM (Fallback) im Dokument.
-  function findArrowsContainer(board) {
-    return board?.shadowRoot?.querySelector(".arrows")
-      || document.querySelector("wc-chess-board")?.shadowRoot?.querySelector(".arrows")
-      || document.querySelector(".arrows");
-  }
-
-  function syncArrowShadowStyles() {
-    const wanted = settings.arrows && isGamePath();
-    for (const board of document.querySelectorAll("wc-chess-board")) {
-      const root = board.shadowRoot;
-      if (!root) continue;
-      let style = root.getElementById("ce-x-arrows-shadow");
-      if (!wanted) {
-        style?.remove();
-        continue;
-      }
-      if (!style) {
-        style = document.createElement("style");
-        style.id = "ce-x-arrows-shadow";
-        root.append(style);
-      }
-      if (style.textContent !== ARROWS_COLORS_CSS) style.textContent = ARROWS_COLORS_CSS;
-    }
-  }
-
-  function clearArrowLabels() {
-    document.querySelectorAll(".ce-arrow-label").forEach((label) => label.remove());
-  }
-
-  function restoreArrowAnchorPosition() {
-    if (!arrowAnchorPosition) return;
-    const { element, value, priority } = arrowAnchorPosition;
-    if (element.style.position === "relative") {
-      if (value) element.style.setProperty("position", value, priority);
-      else element.style.removeProperty("position");
-    }
-    arrowAnchorPosition = null;
-  }
-
-  function labelArrows() {
-    clearArrowLabels();
-    restoreArrowAnchorPosition();
-    arrowsAnchor = null;
-    const board = boardElement();
-    if (!board || !arrowsContainer) return;
-    // Kinder von wc-chess-board ohne <slot> würden nicht gerendert:
-    // Bei Shadow-DOM werden die Labels im Licht-DOM daneben (im Elternelement) positioniert.
-    const anchor = board.shadowRoot ? board.parentElement : board;
-    if (!anchor) return;
-    if (getComputedStyle(anchor).position === "static") {
-      arrowAnchorPosition = {
-        element: anchor,
-        value: anchor.style.getPropertyValue("position"),
-        priority: anchor.style.getPropertyPriority("position")
-      };
-      anchor.style.setProperty("position", "relative", arrowAnchorPosition.priority);
-    }
-    arrowsAnchor = anchor;
-    const anchorRect = anchor.getBoundingClientRect();
-    [...arrowsContainer.children].forEach((arrow, index) => {
-      const rect = arrow.getBoundingClientRect();
-      if (!rect.width && !rect.height) return;
-      const label = document.createElement("div");
-      label.className = "ce-arrow-label";
-      label.textContent = String(index + 1);
-      label.style.left = `${rect.left - anchorRect.left + rect.width / 2}px`;
-      label.style.top = `${rect.top - anchorRect.top + rect.height / 2}px`;
-      anchor.append(label);
-    });
-  }
-
-  function arrowsTick() {
-    syncArrowShadowStyles();
-    const active = settings.arrows && isGamePath();
-    const board = active ? boardElement() : null;
-    const container = board ? findArrowsContainer(board) : null;
-    if (container === arrowsContainer && board === arrowsBoard) {
-      if (container && arrowsAnchor && !arrowsAnchor.isConnected) labelArrows();
-      return;
-    }
-    arrowsObserver?.disconnect();
-    clearArrowLabels();
-    restoreArrowAnchorPosition();
-    arrowsAnchor = null;
-    arrowsContainer = container;
-    arrowsBoard = board;
-    if (!container) return;
-    arrowsObserver ||= new MutationObserver(labelArrows);
-    arrowsObserver.observe(container, { childList: true, subtree: true, attributes: true });
-    labelArrows();
-  }
-
-  window.addEventListener("resize", labelArrows);
-
-  /* ---------- Zeitwarnung ---------- */
-
-  const TIME_WARNING_CSS = `
-@keyframes ce-blink { 0%, 100% { outline-color: transparent; } 50% { outline-color: hsl(6 100% 50%); } }
-.ce-tw { --ce-tw-color: transparent; border-radius: 3px; outline: 5px solid var(--ce-tw-color); transition: outline-color 0.2s; }
-.ce-tw-blink { animation: ce-blink 0.25s infinite; }`;
-
-  function clearTimeWarning() {
-    const board = boardElement();
-    if (!board) return;
-    board.classList.remove("ce-tw", "ce-tw-blink");
-    board.style.removeProperty("--ce-tw-color");
-  }
-
-  function timeWarningTick() {
-    const board = boardElement();
-    const live = settings.timeWarning && isGamePath() && board && gameState.hasGame && !gameState.isGameOver && isMyLiveView(gameState);
-    if (!live) {
-      clearTimeWarning();
-      return;
-    }
-    const own = clockSeconds("bottom");
-    const opponent = clockSeconds("top");
-    if (own === null || opponent === null) return;
-    const behind = own <= opponent;
-    let color = "transparent";
-    let blink = false;
-    if (settings.timeWarningFullGame) {
-      const critical = Math.max(own, opponent) / Math.max(Math.min(own, opponent), 0.1) > 1.4;
-      color = behind ? `hsl(6 100% ${critical ? 50 : 70}%)` : `hsl(90 100% ${critical ? 53 : 73}%)`;
-    } else if (own > 0 && own < 10) {
-      const diff = Math.abs(own - opponent);
-      blink = true;
-      color = behind ? `hsl(6 100% ${diff <= 2 && own > 3 ? 70 : 50}%)` : `hsl(90 100% ${diff > 3 && own > 3 ? 53 : 73}%)`;
-    }
-    board.classList.toggle("ce-tw", color !== "transparent");
-    board.classList.toggle("ce-tw-blink", blink);
-    if (board.style.getPropertyValue("--ce-tw-color") !== color) board.style.setProperty("--ce-tw-color", color);
-  }
-
-  /* ---------- Lauter Low-Time-Alarm ---------- */
-
-  let audioContext = null;
-  let lowTimeSynced = null;
-
-  function lowTimeActive() {
-    return settings.timeWarningBeep && isGamePath() && gameState.hasGame && !gameState.isGameOver && isMyLiveView(gameState);
-  }
-
-  function syncLowTimeReplacement() {
-    const enabled = lowTimeActive();
-    if (enabled === lowTimeSynced) return;
-    lowTimeSynced = enabled;
-    postToMain({ action: "LOW_TIME_REPLACEMENT", enabled });
-  }
-
-  function onLowTime() {
-    if (!lowTimeActive()) return;
-    try {
-      audioContext ||= new AudioContext();
-      audioContext.resume?.();
-      const start = audioContext.currentTime;
-      for (let index = 0; index < 3; index += 1) {
-        const at = start + index * 0.22;
-        const oscillator = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        oscillator.type = "square";
-        oscillator.frequency.value = 988;
-        gain.gain.setValueAtTime(0.0001, at);
-        gain.gain.exponentialRampToValueAtTime(0.6, at + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
-        oscillator.connect(gain).connect(audioContext.destination);
-        oscillator.start(at);
-        oscillator.stop(at + 0.18);
-      }
-    } catch (error) {
-      // Audio nicht verfügbar, die Seite bleibt ohne Alarm
-    }
   }
 
   /* ---------- Lichess-Review ---------- */
@@ -1028,8 +817,6 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
 
   const FEATURE_STYLES = {
     lifetimeScore: ["lifetime", LIFETIME_CSS],
-    arrows: ["arrows", ARROWS_CSS],
-    timeWarning: ["timewarning", TIME_WARNING_CSS],
     lichessReview: ["lichess", LICHESS_CSS],
     quickButtons: ["quickstyle", QUICK_CSS],
     sessionMode: ["sessionstyle", SESSION_CSS],
@@ -1041,7 +828,6 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
   function applySettings() {
     setStyle("toast", TOAST_CSS);
     for (const [key, [id, css]] of Object.entries(FEATURE_STYLES)) setStyle(id, settings[key] ? css : "");
-    syncLowTimeReplacement();
     tick();
   }
 
@@ -1050,7 +836,7 @@ body { overflow-x: clip !important; padding-bottom: 0 !important; }
     if (ticking) return;
     ticking = true;
     try {
-      for (const step of [arrowsTick, timeWarningTick, lichessTick, quickTick, sessionTick, syncLowTimeReplacement]) {
+      for (const step of [lichessTick, quickTick, sessionTick]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
       lifetimeTick().catch((error) => console.warn("ChessEnhancer: Lifetime-Score konnte nicht aktualisiert werden.", error));

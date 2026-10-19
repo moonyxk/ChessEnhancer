@@ -5,13 +5,9 @@
 
   const FROM_MAIN = "CHESS_ENHANCER_MAIN";
   const TO_MAIN = "CHESS_ENHANCER_ISOLATED";
-  const LOW_TIME_SOUND = "tenseconds";
-
-  let lowTimeReplacement = false;
   let boundGame = null;
   let boundListener = null;
   let lastState = "";
-  const patchedSounds = new WeakSet();
 
   const post = (message) => window.postMessage({ source: FROM_MAIN, ...message }, location.origin);
   const getGame = () => document.querySelector("wc-chess-board")?.game ?? null;
@@ -39,24 +35,8 @@
     post({ type: "GAME_STATE", state });
   }
 
-  function patchSounds(game) {
-    const sounds = game?.sounds?.getSoundsInstance?.();
-    if (!sounds || patchedSounds.has(sounds)) return;
-    const originalPlay = sounds.play;
-    if (typeof originalPlay !== "function") return;
-    sounds.play = function (sound, ...rest) {
-      if (lowTimeReplacement && sound === LOW_TIME_SOUND) {
-        post({ type: "LOW_TIME" });
-        return undefined;
-      }
-      return originalPlay.call(this, sound, ...rest);
-    };
-    patchedSounds.add(sounds);
-  }
-
   function bind() {
     const game = getGame();
-    patchSounds(game);
     if (game === boundGame) return;
     if (boundGame && boundListener && typeof boundGame.offAll === "function") boundGame.offAll(boundListener);
     boundGame = game;
@@ -85,8 +65,6 @@
     if (action === "STATE_REQUEST") postState(true);
     else if (action === "PGN_REQUEST" && Number.isSafeInteger(event.data.id)) {
       post({ type: "PGN", pgn: currentPgn(), id: event.data.id });
-    } else if (action === "LOW_TIME_REPLACEMENT" && typeof event.data.enabled === "boolean") {
-      lowTimeReplacement = event.data.enabled;
     }
   });
 

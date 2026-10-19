@@ -10,10 +10,6 @@ const DAILY_LIMIT_DEFAULT = 3;
 const DEFAULT_NOTE = "Nur in deiner Ansicht · lokal in diesem Browser gespeichert";
 const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
-  arrows: false,
-  timeWarning: false,
-  timeWarningFullGame: false,
-  timeWarningBeep: false,
   lichessReview: false,
   hideClutter: false,
   friendsScore: false,
@@ -472,7 +468,6 @@ const TEMPLATE = `
       <button class="tab" id="tab-overview" type="button" role="tab" aria-controls="panel-overview" data-tab="overview">${icon(ICONS.overview, 16)}Übersicht</button>
       <button class="tab" id="tab-names" type="button" role="tab" aria-controls="panel-names" data-tab="names">${icon(ICONS.names, 16)}User</button>
       <button class="tab" id="tab-zen" type="button" role="tab" aria-controls="panel-zen" data-tab="zen">${icon(ICONS.zen, 16)}ZEN</button>
-      <button class="tab" id="tab-game" type="button" role="tab" aria-controls="panel-game" data-tab="game">${icon(ICONS.game, 16)}Partie</button>
       <button class="tab" id="tab-comfort" type="button" role="tab" aria-controls="panel-comfort" data-tab="comfort">${icon(ICONS.comfort, 16)}Komfort</button>
       <button class="tab" id="tab-limit" type="button" role="tab" aria-controls="panel-limit" data-tab="limit">${icon(ICONS.limit, 16)}Limit</button>
     </nav>
@@ -514,6 +509,13 @@ const TEMPLATE = `
             <div class="feature-foot">
               <span class="summary" id="limit-summary"></span>
               <button class="link" type="button" data-goto="limit">Anpassen${icon(ICONS.chevron, 14)}</button>
+            </div>
+          </article>
+          <article class="card">
+            <div class="feature-head">
+              <span class="feature-icon">${icon(ICONS.game)}</span>
+              <div class="feature-copy"><h3>Lifetime Score</h3><p>Zeigt deine Gesamtbilanz gegen den Gegner auf der Partie-Seite.</p></div>
+              ${switchHtml('data-extra="lifetimeScore"', "Lifetime Score")}
             </div>
           </article>
         </div>
@@ -558,26 +560,6 @@ const TEMPLATE = `
           <h3 class="card-title">Ablenkungen</h3>
           ${extraRow("hideClutter", "Seite aufräumen", "Blendet Werbung, Coach-Sprechblasen und Upgrade-Hinweise nach Partien aus.")}
         </section>
-      </section>
-
-      <section class="panel" id="panel-game" role="tabpanel" aria-labelledby="tab-game" data-panel="game" hidden>
-        <p class="lead">Zusätze für laufende Partien. Änderungen gelten sofort auf der Partie-Seite.</p>
-        <div class="stack">
-          <section class="card">
-            <h3 class="card-title">Gegner</h3>
-            ${extraRow("lifetimeScore", "Lifetime Score", "Zeigt deine Gesamtbilanz gegen den Gegner (Siege / Remis / Niederlagen). Ein Klick öffnet das Archiv.")}
-          </section>
-          <section class="card">
-            <h3 class="card-title">Brett</h3>
-            ${extraRow("arrows", "Farbige, nummerierte Pfeile", "Gezeichnete Pfeile wechseln paarweise die Farbe und zeigen ihre Reihenfolge.")}
-          </section>
-          <section class="card">
-            <h3 class="card-title">Zeit</h3>
-            ${extraRow("timeWarning", "Visuelle Zeitwarnung", "Unter 10 Sekunden blinkt der Brettrand rot, danach bleibt er rot (Rückstand) oder grün (Vorsprung).")}
-            ${extraRow("timeWarningFullGame", "Für die ganze Partie", "Zeigt den Zeitvergleich dauerhaft statt erst unter 10 Sekunden.", true)}
-            ${extraRow("timeWarningBeep", "Lauter Low-Time-Alarm", "Ersetzt den 10-Sekunden-Ton durch einen lauteren Alarm.")}
-          </section>
-        </div>
       </section>
 
       <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
@@ -1090,8 +1072,6 @@ let extrasState = { ...EXTRAS_DEFAULTS };
 function renderExtras(extras) {
   extrasState = { ...EXTRAS_DEFAULTS, ...extras };
   for (const input of extraInputs) input.checked = Boolean(extrasState[input.dataset.extra]);
-  const fullGame = shadow.querySelector('[data-extra="timeWarningFullGame"]');
-  fullGame.disabled = !extrasState.timeWarning;
 }
 
 for (const input of extraInputs) {
