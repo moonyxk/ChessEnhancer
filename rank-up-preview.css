@@ -90,7 +90,30 @@ h2 { margin: 0; font-size: 16px; }
 .game-over-stat-card-numbers { display: flex; align-items: baseline; gap: 9px; }
 .game-over-stat-card-value { color: #f1e2b5; font-size: 16px; font-weight: 850; white-space: nowrap; }
 .game-over-stat-card-delta { color: #a9d37b; font-size: 10px; font-weight: 750; }
-.game-over-stat-card-label { color: #a6a8b1; font-size: 9px; }
+.game-over-stat-card-rating.ce-game-over-tier { justify-content: center; }
+.game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-iconSlot,
+.game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-delta { display: none; }
+.game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-text { flex: 1; text-align: center; }
+.game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-numbers { justify-content: center; }
+.game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-value {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: min(190px, 100%);
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border: 1px solid rgb(231 215 168 / 44%);
+  border-radius: 999px;
+  color: #fff0c5;
+  background: linear-gradient(135deg, rgb(148 121 206 / 26%), rgb(79 121 129 / 20%));
+  box-shadow: 0 0 18px rgb(164 137 229 / 15%);
+  font-size: clamp(15px, 3.2vw, 20px);
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
 .mock-modal-actions { display: grid; gap: 8px; margin-top: 14px; }
 .mock-review-button, .mock-secondary-actions span { display: grid; min-height: 34px; place-items: center; border-radius: 7px; font-size: 10px; font-weight: 750; }
 .mock-review-button { color: #18200d; background: #81b64c; }

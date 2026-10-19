@@ -278,6 +278,29 @@ function addStyles() {
     .${TIER_ROOT_CLASS} .player-game-over-component .rating-score-change,
     .${TIER_ROOT_CLASS} .overview-stats-item-change, .${TIER_ROOT_CLASS} .game-history-user-tagline-rating-diff,
     .${TIER_ROOT_CLASS} .type-header-block .delta-component, .${TIER_ROOT_CLASS} .stats-layout-inner .highcharts-container { display: none !important; }
+    .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-iconSlot { display: none !important; }
+    .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-text { flex: 1; text-align: center; }
+    .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-numbers { justify-content: center; }
+    .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-value {
+      display: inline-flex;
+      max-width: 100%;
+      min-width: min(190px, 100%);
+      min-height: 46px;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      border: 1px solid rgb(231 215 168 / 44%);
+      border-radius: 999px;
+      color: #fff0c5;
+      background: linear-gradient(135deg, rgb(148 121 206 / 26%), rgb(79 121 129 / 20%));
+      box-shadow: 0 0 18px rgb(164 137 229 / 15%);
+      font-size: clamp(15px, 3.2vw, 20px);
+      font-weight: 800;
+      line-height: 1.25;
+      text-align: center;
+      white-space: normal;
+    }
+    .${TIER_ROOT_CLASS} .game-over-stat-card-rating.ce-game-over-tier .game-over-stat-card-label { display: none !important; }
   `;
   (document.head || document.documentElement).append(style);
 }
@@ -704,6 +727,11 @@ function updateRatingMask(row, mask, preserveDisplayed = false) {
   setRatingMask(rating, mask, timeControlForRating(rating), preserveDisplayed);
 }
 
+function updateGameOverRankCard(rating, enabled) {
+  const card = rating.closest(".game-over-stat-card-rating");
+  card?.classList.toggle("ce-game-over-tier", enabled);
+}
+
 // Apply tiers to rating surfaces outside the game player rows handled by applyRow.
 function applyTierPages(enabled) {
   const mask = enabled ? "tier" : "";
@@ -718,8 +746,10 @@ function applyTierPages(enabled) {
     row.querySelectorAll(HISTORY_RATING_SELECTOR).forEach((rating) => setRatingMask(rating, mask, timeControl));
   }
 
-  document.querySelectorAll(GAME_OVER_RATING_SELECTOR)
-    .forEach((rating) => setRatingMask(rating, mask, timeControlForRating(rating)));
+  document.querySelectorAll(GAME_OVER_RATING_SELECTOR).forEach((rating) => {
+    updateGameOverRankCard(rating, enabled);
+    setRatingMask(rating, mask, timeControlForRating(rating));
+  });
 
   const statsTimeControl = getTimeControl();
   document.querySelectorAll(STATS_HEADER_RATING_SELECTOR).forEach((rating) => setRatingMask(rating, mask, statsTimeControl));
