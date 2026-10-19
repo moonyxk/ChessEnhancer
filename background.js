@@ -13,7 +13,7 @@ chrome.action.onClicked.addListener(async (tab) => {
       await chrome.tabs.sendMessage(tab.id, message);
     } catch (error) {
       // The tab was opened before the extension: inject the scripts.
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["rank-icons.js", "rank-up.js", "content.js", "look-catalog.js", "extras.js", "menu.js"] });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["rank-icons.js", "rank-up.js", "content.js", "look-catalog.js", "look.js", "extras.js", "menu.js"] });
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["main.js"], world: "MAIN" });
       await chrome.tabs.sendMessage(tab.id, message);
     }

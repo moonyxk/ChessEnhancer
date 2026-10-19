@@ -1,0 +1,132 @@
+// Applies the bundled look (theme, font, pieces, board) and the coordinate stylesheets.
+// Runs at document_start so the styles exist before Chess.com's board initializes.
+(() => {
+  "use strict";
+  if (window.__chessEnhancerLookLoaded) return;
+  window.__chessEnhancerLookLoaded = true;
+
+  const CATALOG = window.__chessEnhancerLookCatalog || {};
+  const FOLDERS = { theme: "themes", font: "fonts", pieces: "pieces", board: "boards" };
+  const COORDINATE_CSS = { coordsBigger: "coor_bigger", coordsEach: "coor_each", coordsFaded: "coor_each__less" };
+  const BOARD_SELECTOR = "#board-single, #board, wc-chess-board";
+  const EXTENSION_URL_PLACEHOLDER = "chrome-extension://__MSG_@@extension_id__/";
+  const OWN_STYLE_SELECTOR = 'style[id^="ce-x-look-"], style[id^="ce-x-coords-"]';
+
+  const cssCache = new Map();
+  const wanted = new Map();
+  let look = {};
+  let extras = {};
+  let reorderQueued = false;
+
+  function loadCss(path) {
+    if (!cssCache.has(path)) {
+      cssCache.set(path, fetch(chrome.runtime.getURL(path))
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.text();
+        })
+        // Chess.com may redefine these variables on body or the board, which would beat :root; declare them there too.
+        .then((css) => css.replace(/:root\s*\{/g, ":root, html, body, .board, wc-chess-board, #board-single, #board {"))
+        .then((css) => css.split(EXTENSION_URL_PLACEHOLDER).join(chrome.runtime.getURL("")))
+        .catch((error) => {
+          cssCache.delete(path);
+          throw error;
+        }));
+    }
+    return cssCache.get(path);
+  }
+
+  function setStyle(id, css) {
+    const key = `ce-x-${id}`;
+    let element = document.getElementById(key);
+    if (!css) {
+      element?.remove();
+      return;
+    }
+    if (!element) {
+      element = document.createElement("style");
+      element.id = key;
+      (document.head || document.documentElement).append(element);
+    }
+    if (element.textContent !== css) element.textContent = css;
+  }
+
+  // Shows the stylesheet at "path" under the style ID, or removes it when path is empty.
+  function applyCss(id, path) {
+    if (wanted.get(id) === path) return;
+    wanted.set(id, path);
+    if (!path) {
+      setStyle(id, "");
+      return;
+    }
+    loadCss(path)
+      .then((css) => { if (wanted.get(id) === path) setStyle(id, css); })
+      .catch((error) => console.warn("ChessEnhancer: Could not load stylesheet.", path, error));
+  }
+
+  function apply() {
+    for (const [kind, folder] of Object.entries(FOLDERS)) {
+      const choice = look[kind];
+      const valid = typeof choice === "string" && CATALOG[kind]?.includes(choice);
+      applyCss(`look-${kind}`, valid ? `assets/graphs/${folder}/${choice}.css` : "");
+    }
+    for (const [key, file] of Object.entries(COORDINATE_CSS)) {
+      applyCss(`coords-${key}`, extras[key] ? `assets/graphs/${file}.css` : "");
+    }
+  }
+
+  // Chess.com injects its own theme styles after load; keep ours last so they win on equal specificity.
+  function moveStylesLast() {
+    reorderQueued = false;
+    const head = document.head;
+    if (!head) return;
+    const own = [...document.querySelectorAll(OWN_STYLE_SELECTOR)];
+    if (!own.length) return;
+    const tail = [...head.children].slice(-own.length);
+    if (own.every((element) => tail.includes(element))) return;
+    head.append(...own);
+  }
+
+  function queueReorder() {
+    if (reorderQueued) return;
+    reorderQueued = true;
+    requestAnimationFrame(moveStylesLast);
+  }
+
+  const observer = new MutationObserver(() => {
+    if (document.head && !headObserved) {
+      headObserved = true;
+      observer.observe(document.head, { childList: true });
+    }
+    queueReorder();
+  });
+  let headObserved = false;
+  observer.observe(document.documentElement, { childList: true });
+  if (document.head) {
+    headObserved = true;
+    observer.observe(document.head, { childList: true });
+  }
+
+  const asObject = (value) => (value && typeof value === "object" ? value : {});
+
+  chrome.storage.local.get(["look", "extras"]).then((saved) => {
+    look = asObject(saved.look);
+    extras = asObject(saved.extras);
+    apply();
+  }).catch((error) => console.warn("ChessEnhancer: Could not load look settings.", error));
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local") return;
+    if (changes.extras) extras = asObject(changes.extras.newValue);
+    if (changes.look) {
+      const before = asObject(changes.look.oldValue);
+      look = asObject(changes.look.newValue);
+      // A WebGL board reads piece and board images only while it initializes, so it needs a reload.
+      const boardChanged = look.pieces !== before.pieces || look.board !== before.board;
+      if (boardChanged && document.querySelector(BOARD_SELECTOR)?.querySelector("canvas")) {
+        setTimeout(() => location.reload(), 600);
+      }
+    }
+    if (changes.look || changes.extras) apply();
+  });
+})();

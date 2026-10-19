@@ -965,77 +965,7 @@
 
   /* ---------- Look (themes, fonts, pieces, boards) and coordinates ---------- */
 
-  const LOOK_CATALOG = window.__chessEnhancerLookCatalog || {};
-  const LOOK_FOLDERS = { theme: "themes", font: "fonts", pieces: "pieces", board: "boards" };
-  const COORDINATE_CSS = { coordsBigger: "coor_bigger", coordsEach: "coor_each", coordsFaded: "coor_each__less" };
   const BOARD_SELECTOR = "#board-single, #board, wc-chess-board";
-  const EXTENSION_URL_PLACEHOLDER = "chrome-extension://__MSG_@@extension_id__/";
-  const assetCssCache = new Map();
-  const assetCssWanted = new Map();
-  let look = {};
-
-  function loadAssetCss(path) {
-    if (!assetCssCache.has(path)) {
-      assetCssCache.set(path, fetch(chrome.runtime.getURL(path))
-        .then((response) => {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.text();
-        })
-        .then((css) => css.split(EXTENSION_URL_PLACEHOLDER).join(chrome.runtime.getURL("")))
-        .catch((error) => {
-          assetCssCache.delete(path);
-          throw error;
-        }));
-    }
-    return assetCssCache.get(path);
-  }
-
-  // Shows the stylesheet at "path" under the style ID, or removes it when path is empty.
-  function applyAssetCss(id, path) {
-    if (assetCssWanted.get(id) === path) return;
-    assetCssWanted.set(id, path);
-    if (!path) {
-      setStyle(id, "");
-      return;
-    }
-    loadAssetCss(path)
-      .then((css) => { if (assetCssWanted.get(id) === path) setStyle(id, css); })
-      .catch((error) => console.warn("ChessEnhancer: Could not load stylesheet.", path, error));
-  }
-
-  // Chess.com injects its own theme styles after load; keep ours last so they win on equal specificity.
-  const OWN_LOOK_STYLE_SELECTOR = 'style[id^="ce-x-look-"], style[id^="ce-x-coords-"]';
-  let lookReorderQueued = false;
-
-  function moveLookStylesLast() {
-    lookReorderQueued = false;
-    const head = document.head;
-    if (!head) return;
-    const own = [...head.querySelectorAll(`:scope > ${OWN_LOOK_STYLE_SELECTOR}`)];
-    if (!own.length) return;
-    const tail = [...head.children].slice(-own.length);
-    if (own.every((element) => tail.includes(element))) return;
-    head.append(...own);
-  }
-
-  function queueLookReorder() {
-    if (lookReorderQueued) return;
-    lookReorderQueued = true;
-    requestAnimationFrame(moveLookStylesLast);
-  }
-
-  new MutationObserver(queueLookReorder).observe(document.head || document.documentElement, { childList: true, subtree: !document.head });
-
-  function applyLook() {
-    for (const [kind, folder] of Object.entries(LOOK_FOLDERS)) {
-      const choice = look[kind];
-      const valid = typeof choice === "string" && LOOK_CATALOG[kind]?.includes(choice);
-      applyAssetCss(`look-${kind}`, valid ? `assets/graphs/${folder}/${choice}.css` : "");
-    }
-    for (const [key, file] of Object.entries(COORDINATE_CSS)) {
-      applyAssetCss(`coords-${key}`, settings[key] ? `assets/graphs/${file}.css` : "");
-    }
-  }
 
   function createCoordinates(flipped) {
     const NS = "http://www.w3.org/2000/svg";
@@ -1149,7 +1079,6 @@
     setStyle("toast", TOAST_CSS);
     for (const [key, [id, css]] of Object.entries(FEATURE_STYLES)) setStyle(id, settings[key] ? css : "");
     if (!settings.resignConfirm) disarmResign();
-    applyLook();
     tick();
   }
 
@@ -1170,7 +1099,6 @@
 
   function loadSettings(saved) {
     settings = { ...EXTRAS_DEFAULTS, ...saved.extras };
-    look = saved.look && typeof saved.look === "object" ? saved.look : {};
     const config = saved.sessionConfig;
     sessionConfig = {
       goal: Number.isSafeInteger(config?.goal) && config.goal > 0 ? config.goal : SESSION_DEFAULT.goal,
@@ -1179,7 +1107,7 @@
     applySettings();
   }
 
-  chrome.storage.local.get(["extras", "sessionConfig", "look"]).then(loadSettings).catch((error) => {
+  chrome.storage.local.get(["extras", "sessionConfig"]).then(loadSettings).catch((error) => {
     console.error("ChessEnhancer: Could not load extra settings.", error);
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -1190,10 +1118,6 @@
       lifetime.failedAt = 0;
       lifetime.failedKey = "";
       renderLifetime();
-    }
-    if (changes.look) {
-      look = changes.look.newValue && typeof changes.look.newValue === "object" ? changes.look.newValue : {};
-      applySettings();
     }
     if (changes.extras) {
       settings = { ...EXTRAS_DEFAULTS, ...changes.extras.newValue };
