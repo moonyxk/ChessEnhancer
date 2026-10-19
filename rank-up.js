@@ -207,55 +207,35 @@ const STYLES = `
   text-transform: uppercase;
   animation: ce-subtitle 800ms cubic-bezier(.16, 1, .3, 1) 2s both;
 }
-.minor {
+.minor-pos {
   position: fixed;
-  z-index: 3;
-  display: flex;
-  min-width: 180px;
-  max-width: min(300px, calc(100vw - 16px));
-  align-items: center;
-  gap: 10px;
-  padding: 10px 13px;
-  border: 1px solid rgb(207 184 255 / 68%);
-  border-radius: 12px;
-  color: #f8f5ff;
-  background: linear-gradient(120deg, rgb(24 23 44 / 97%), rgb(34 47 66 / 97%));
-  box-shadow: 0 0 0 3px rgb(153 126 255 / 13%), 0 8px 32px rgb(0 0 0 / 44%), 0 0 28px rgb(153 126 255 / 36%);
-  animation: ce-minor-in 320ms cubic-bezier(.16, 1, .3, 1) both, ce-minor-out 350ms ease-in 1.35s forwards;
+  z-index: 2;
+  transform: translate(-50%, -50%);
 }
-.minor-icon {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  place-items: center;
-  border-radius: 9px;
-  color: #fff0bb;
-  background: linear-gradient(145deg, #9b7fe9, #426c91);
-  font-size: 18px;
-  font-weight: 900;
-  box-shadow: 0 0 18px rgb(139 123 255 / 38%);
-}
-.minor-copy { display: grid; min-width: 0; gap: 1px; }
-.minor-label {
-  color: #b4a5f7;
-  font-size: 9px;
-  font-weight: 850;
-  letter-spacing: .17em;
-  line-height: 1.2;
-}
-.minor-transition {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 1.35;
+.pill {
+  position: relative;
+  display: block;
+  padding: 3px 10px;
+  border-radius: 10px;
+  line-height: 1.3;
   white-space: nowrap;
 }
-.minor-old { overflow: hidden; color: rgb(244 239 255 / 65%); text-overflow: ellipsis; }
-.minor-arrow { flex: none; color: #92e4fa; }
-.minor-new { overflow: hidden; color: #fff1c6; font-weight: 800; text-overflow: ellipsis; }
+.pill-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+}
+.pill-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  box-shadow: 0 0 18px rgb(255 255 255 / 70%);
+  opacity: 0;
+}
+.pill-label { position: relative; display: block; }
 @keyframes ce-veil-in { to { opacity: 1; } }
 @keyframes ce-veil-out { to { opacity: 0; } }
 @keyframes ce-turn { to { transform: rotate(360deg); } }
@@ -294,8 +274,6 @@ const STYLES = `
   50% { filter: brightness(1.8) drop-shadow(0 0 10px rgb(255 224 150 / 90%)); }
 }
 @keyframes ce-subtitle { from { opacity: 0; letter-spacing: .6em; } to { opacity: 1; letter-spacing: .22em; } }
-@keyframes ce-minor-in { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
-@keyframes ce-minor-out { to { opacity: 0; transform: translateY(-7px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
@@ -309,6 +287,8 @@ function closeCurrentAnimation() {
   if (!animation) return;
   currentAnimation = undefined;
   clearTimeout(animation.timer);
+  animation.timers?.forEach(clearTimeout);
+  animation.hideAnimation?.cancel();
   document.removeEventListener("keydown", animation.onKeyDown, true);
   animation.audio?.close?.().catch(() => {});
   if (animation.app) {
@@ -394,8 +374,9 @@ function addParticle(PIXI, app, particles, {
       size * 0.5, 0,
       0, size * 1.4
     ], true).fill(color);
+  } else if (shape === 3) {
+    graphic.rect(-size, -size * 0.6, size * 2, size * 1.2).fill(color);
   } else {
-    graphic.star(0, 0, 4, size * 1.35, size * 0.38).fill(color);
   }
   graphic.circle(0, 0, size * 0.2).fill({ color: 0xffffff, alpha: 0.75 });
   graphic.position.set(x, y);
@@ -453,6 +434,8 @@ function addShockwave(PIXI, app, shockwaves, x, y, radius, color, delay, life) {
 
 const MAJOR_IMPACT = 900;
 const MAJOR_DURATION = 6500;
+const MINOR_POP = 1400;
+const MINOR_DURATION = 2700;
 const MAJOR_COLORS = [0xffdf8a, 0xfff4d0, 0x88e8ff, 0xbca9ff];
 
 function clamp01(value) {
@@ -980,7 +963,7 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
   const shockwaves = [];
   let rays = null;
   let major = null;
-  const duration = kind === "major" ? MAJOR_DURATION : 1250;
+  const duration = kind === "major" ? MAJOR_DURATION : MINOR_DURATION;
 
   if (kind === "major") {
     const crest = stage.querySelector(".crest");
@@ -998,11 +981,49 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
       oldWidth: oldRect ? Math.max(oldRect.width, 120) : 160
     });
   } else {
-    addShockwave(PIXI, app, shockwaves, centerX, centerY, 22, 0xffdf8a, 0, 850);
-    addBurst(PIXI, app, particles, centerX, centerY, 20, {
-      minSpeed: 45, maxSpeed: 145, lift: 18, minGravity: 35, maxGravity: 75,
-      minLife: 720, maxLife: 1120
+    const halfWidth = (anchorRect?.width || 60) / 2;
+    for (let index = 0; index < 14; index += 1) {
+      addParticle(PIXI, app, particles, {
+        x: centerX + randomBetween(-halfWidth, halfWidth),
+        y: centerY + randomBetween(-4, 4),
+        vx: randomBetween(-15, 15),
+        vy: randomBetween(-90, -40),
+        gravity: -20,
+        size: randomBetween(1.4, 2.4),
+        color: index % 2 ? 0xffffff : 0xfff4d0,
+        shape: 0,
+        delay: randomBetween(200, MINOR_POP - 100),
+        life: randomBetween(500, 800),
+        rotation: 0,
+        spin: 0,
+        opacity: 0.9,
+        scale: 1
+      });
+    }
+    addShockwave(PIXI, app, shockwaves, centerX, centerY, 40, 0xffffff, MINOR_POP, 800);
+    addBurst(PIXI, app, particles, centerX, centerY, 26, {
+      delay: MINOR_POP, minSpeed: 60, maxSpeed: 190, lift: 26, minGravity: 40, maxGravity: 90,
+      minLife: 900, maxLife: 1300
     });
+    const confettiColors = [0xffdf8a, 0xfff4d0, 0x9f8bff, 0x6fe0ff, 0xff8fb1];
+    for (let index = 0; index < 42; index += 1) {
+      addParticle(PIXI, app, particles, {
+        x: centerX + randomBetween(-halfWidth * 0.6, halfWidth * 0.6),
+        y: centerY,
+        vx: randomBetween(-170, 170),
+        vy: randomBetween(-430, -180),
+        gravity: randomBetween(520, 760),
+        size: randomBetween(2.2, 3.8),
+        color: confettiColors[index % confettiColors.length],
+        shape: 3,
+        delay: MINOR_POP + randomBetween(0, 100),
+        life: randomBetween(1300, 1900),
+        rotation: randomBetween(0, Math.PI * 2),
+        spin: randomBetween(-9, 9),
+        opacity: 0.95,
+        scale: randomBetween(0.8, 1.2)
+      });
+    }
   }
 
   const elapsed = { value: Math.max(0, performance.now() - (animation.startedAt || performance.now())) };
@@ -1183,8 +1204,8 @@ function makeMinorStage(root, oldRank, newRank, anchor, container) {
   if (!(container instanceof Element) || !container.contains(anchor)) return null;
 
   const rect = anchor.getBoundingClientRect();
-  const containerRect = container.getBoundingClientRect();
-  if ((!rect.width && !rect.height) || !containerRect.width || !containerRect.height) return null;
+  if (!rect.width && !rect.height) return null;
+  const anchorStyle = getComputedStyle(anchor);
 
   const stage = document.createElement("div");
   stage.className = "stage stage-minor";
@@ -1192,40 +1213,90 @@ function makeMinorStage(root, oldRank, newRank, anchor, container) {
   stage.setAttribute("aria-live", "polite");
   stage.setAttribute("aria-atomic", "true");
   root.append(stage);
+
+  // The pill sits exactly over the rating/rank and copies its text style.
+  const position = document.createElement("div");
+  position.className = "minor-pos";
+  position.style.left = `${rect.left + rect.width / 2}px`;
+  position.style.top = `${rect.top + rect.height / 2}px`;
+  stage.append(position);
+
+  const pill = document.createElement("span");
+  pill.className = "pill";
+  pill.style.cssText = `color: ${anchorStyle.color}; font-family: ${anchorStyle.fontFamily}; font-size: ${anchorStyle.fontSize}; font-weight: ${anchorStyle.fontWeight}; letter-spacing: ${anchorStyle.letterSpacing};`;
+  position.append(pill);
+  for (const className of ["pill-fill", "pill-ring"]) {
+    const layer = document.createElement("span");
+    layer.className = className;
+    layer.setAttribute("aria-hidden", "true");
+    pill.append(layer);
+  }
+  addText(pill, "span", "pill-label", oldRank);
+
   makePixiLayer(stage);
-
-  const badge = document.createElement("div");
-  badge.className = "minor";
-  stage.append(badge);
-  addText(badge, "span", "minor-icon", "↑");
-
-  const copy = document.createElement("span");
-  copy.className = "minor-copy";
-  badge.append(copy);
-  addText(copy, "span", "minor-label", "Rank up");
-
-  const transition = document.createElement("span");
-  transition.className = "minor-transition";
-  copy.append(transition);
-  addText(transition, "span", "minor-old", oldRank);
-  addText(transition, "span", "minor-arrow", "→");
-  addText(transition, "strong", "minor-new", newRank);
-
-  const width = Math.min(300, containerRect.width - 16, window.innerWidth - 16);
-  if (width < 180) return null;
-  const minLeft = containerRect.left + 8;
-  const maxLeft = Math.max(minLeft, containerRect.right - width - 8);
-  const left = Math.min(
-    Math.max(minLeft, rect.left + rect.width / 2 - width / 2),
-    maxLeft
-  );
-  let top = rect.top - 56;
-  if (top < containerRect.top + 8) top = rect.bottom + 8;
-  top = Math.min(Math.max(containerRect.top + 8, top), Math.max(containerRect.top + 8, containerRect.bottom - 62));
-  badge.style.width = `${width}px`;
-  badge.style.left = `${left}px`;
-  badge.style.top = `${top}px`;
   return stage;
+}
+
+function playMinorSequence(stage, animation, anchor, newRank) {
+  const pill = stage.querySelector(".pill");
+  const fill = stage.querySelector(".pill-fill");
+  const ring = stage.querySelector(".pill-ring");
+  const label = stage.querySelector(".pill-label");
+  const originalColor = getComputedStyle(label).color;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const hide = anchor.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60000, fill: "forwards" });
+  animation.hideAnimation = hide;
+  if (reducedMotion) {
+    label.textContent = newRank;
+    return;
+  }
+
+  // Charge: the field fills up with white while shaking harder and harder.
+  const steps = 36;
+  const shake = [];
+  for (let index = 0; index <= steps; index += 1) {
+    const progress = index / steps;
+    const amplitude = 0.4 + 3.2 * progress * progress;
+    const x = Math.sin(index * 2.3) * amplitude;
+    const y = Math.cos(index * 3.1) * amplitude * 0.7;
+    const angle = Math.sin(index * 1.7) * amplitude * 0.35;
+    shake.push({
+      transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${angle.toFixed(2)}deg) scale(${(1 + 0.14 * progress).toFixed(3)})`,
+      offset: progress
+    });
+  }
+  pill.animate(shake, { duration: MINOR_POP, easing: "linear", fill: "forwards" });
+  label.animate([{ color: originalColor }, { color: "#fff" }], { duration: MINOR_POP, easing: "ease-in", fill: "forwards" });
+  fill.animate([
+    { opacity: 0, boxShadow: "0 0 0 0 rgb(255 255 255 / 0%)" },
+    { opacity: 1, boxShadow: "0 0 26px 8px rgb(255 255 255 / 80%)" }
+  ], { duration: MINOR_POP, easing: "ease-in", fill: "forwards" });
+
+  const timers = [];
+  animation.timers = timers;
+  timers.push(setTimeout(() => {
+    // Pop: swap to the new rank, scale overshoot, and a fading white ring.
+    for (const element of [pill, fill, label]) element.getAnimations().forEach((item) => item.cancel());
+    label.textContent = newRank;
+    pill.animate([
+      { transform: "scale(1.5)" },
+      { transform: "scale(.92)", offset: 0.55 },
+      { transform: "scale(1.06)", offset: 0.78 },
+      { transform: "scale(1)" }
+    ], { duration: 520, easing: "ease-out" });
+    label.animate([{ color: "#fff" }, { color: originalColor }], { duration: 450, easing: "ease-out" });
+    fill.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: "ease-out", fill: "forwards" });
+    ring.animate([
+      { opacity: 0.9, transform: "scale(1)" },
+      { opacity: 0, transform: "scale(1.9, 2.4)" }
+    ], { duration: 650, easing: "ease-out", fill: "forwards" });
+  }, MINOR_POP));
+  timers.push(setTimeout(() => {
+    hide.cancel();
+    anchor.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+    pill.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: "forwards" });
+  }, MINOR_DURATION - 450));
 }
 
 function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } = {}) {
@@ -1261,10 +1332,13 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
     onKeyDown,
     app: null,
     audio: null,
+    hideAnimation: null,
+    timers: [],
     startedAt: performance.now(),
-    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : 1900)
+    timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : MINOR_DURATION + 100)
   };
   currentAnimation = animation;
+  if (kind === "minor") playMinorSequence(stage, animation, anchor, newRank);
   startPixiEffects(stage, kind, anchor, animation);
   if (kind === "major") startRankUpSound(animation);
 }

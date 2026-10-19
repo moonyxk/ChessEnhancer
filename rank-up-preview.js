@@ -3,11 +3,13 @@ const status = document.querySelector("#preview-status");
 
 document.querySelector("#show-minor").addEventListener("click", () => {
   status.textContent = "Showing the compact rank-up effect in the game-over modal.";
+  const rating = document.querySelector("#minor-rating");
+  rating.textContent = "💎 Diamond III";
   window.__chessEnhancerRankUp.show({
     kind: "minor",
     oldRank: "💎 Diamond II",
     newRank: "💎 Diamond III",
-    anchor: document.querySelector("#minor-rating"),
+    anchor: rating,
     container: document.querySelector("#mock-game-over")
   });
 });
