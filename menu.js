@@ -518,7 +518,7 @@ const TEMPLATE = `
           <article class="card">
             <div class="feature-head">
               <span class="feature-icon">${icon(ICONS.game)}</span>
-              <div class="feature-copy"><h3>Lifetime score</h3><p>Shows your overall record against your opponent, including Chess.com bots.</p></div>
+              <div class="feature-copy"><h3>Lifetime score</h3><p>Shows your overall record against your opponent. Bot scores are stored locally.</p></div>
               ${switchHtml('data-extra="lifetimeScore"', "Lifetime Score")}
             </div>
           </article>

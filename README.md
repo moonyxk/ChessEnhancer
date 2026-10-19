@@ -90,12 +90,12 @@ In **Limit**, you can see how many games have been started today and set a limit
 
 All switches are off by default and are stored in `chrome.storage.local` under `extras`.
 
-- **Overview:** Lifetime score against your opponent, including Chess.com bots.
+- **Overview:** Lifetime score against your opponent, including Chess.com bots. Bot scores are saved locally per account and bot.
 - **Comfort:** Lichess review and your rating on the Friends page.
 - **ZEN → Distractions:** Hide distracting elements.
 - **Limit → Session mode:** Set a goal in games, wins, minutes, or losses and view a summary.
 
-Note: **Lichess review** sends the game's PGN to `lichess.org` only when you click the button (host permission: `https://lichess.org/api/import`). Lifetime score and Friends score use Chess.com endpoints. `main.js` runs in the page world and reads only the game state and PGN.
+Note: **Lichess review** sends the game's PGN to `lichess.org` only when you click the button (host permission: `https://lichess.org/api/import`). Lifetime score for non-bot opponents and Friends score use Chess.com endpoints. Bot results are counted when a game ends while Lifetime Score is enabled and stored in this browser's `chrome.storage.local`; earlier bot games are not imported. `main.js` runs in the page world and reads only the game state and PGN.
 
 ## Player display detection
 
