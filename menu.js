@@ -11,6 +11,7 @@ const DEFAULT_NOTE = "Only visible to you · stored locally in this browser";
 const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
   lichessReview: false,
+  resignConfirm: true,
   hideClutter: false,
   friendsScore: false,
   sessionMode: false,
@@ -569,6 +570,10 @@ const TEMPLATE = `
       <section class="panel" id="panel-comfort" role="tabpanel" aria-labelledby="tab-comfort" data-panel="comfort" hidden>
         <p class="lead">Handy features for chess.com games and pages.</p>
         <div class="stack">
+          <section class="card">
+            <h3 class="card-title">Resigning</h3>
+            ${extraRow("resignConfirm", "Resign confirmation", "The Resign button turns red and asks “Really?” on the first click; a second click resigns.")}
+          </section>
           <section class="card">
             <h3 class="card-title">Analysis</h3>
             ${extraRow("lichessReview", "Lichess review button", "Adds a button below “Game Review” to import and open the game on Lichess. The game's PGN is sent to lichess.org.")}

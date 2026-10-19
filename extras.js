@@ -11,6 +11,7 @@
   const EXTRAS_DEFAULTS = {
     lifetimeScore: false,
     lichessReview: false,
+    resignConfirm: true,
     hideClutter: false,
     friendsScore: false,
     sessionMode: false,
@@ -51,6 +52,12 @@
     rapid: ["rapid", "chess_rapid"],
     puzzles: ["tactics", "tactics_challenge", "puzzle", "puzzles"]
   };
+
+  const RESIGN_BUTTON_SELECTOR = '.resign-button-component, [data-cy="resign-button"], [aria-label="Resign" i]';
+  const RESIGN_POPOVER_SELECTOR = '[data-cy="popover-resign-confirmation"]';
+  const RESIGN_CONFIRM_MS = 4000;
+  let resignArmed = null;
+  let resignTimer = 0;
 
   let settings = { ...EXTRAS_DEFAULTS };
   let sessionConfig = { ...SESSION_DEFAULT };
@@ -896,7 +903,59 @@
     await chrome.storage.local.set({ extras: { ...EXTRAS_DEFAULTS, ...saved.extras, [key]: value } });
   }
 
+  // Two-step resign: the first click turns the button red and shows "Really?"; the second click goes through.
+  function disarmResign() {
+    clearTimeout(resignTimer);
+    resignArmed?.removeAttribute("data-ce-resign-armed");
+    resignArmed = null;
+  }
+
+  function findResignButton(target) {
+    if (!(target instanceof Element)) return null;
+    const button = target.closest(`button, ${RESIGN_BUTTON_SELECTOR}`);
+    if (!button) return null;
+    if (button.matches(RESIGN_BUTTON_SELECTOR)) return button;
+    return /^resign$/i.test(button.textContent.trim()) && button.closest(".board-layout-sidebar, .game-controls-controls-component, .live-game-buttons-component, .game-controls") ? button : null;
+  }
+
+  // The native popup is hidden by RESIGN_CSS; once it opens after the second click, confirm it automatically.
+  function confirmNativeResign() {
+    let tries = 0;
+    const timer = setInterval(() => {
+      const confirm = document.querySelector(`${RESIGN_POPOVER_SELECTOR} .cc-button-danger`);
+      if (confirm) {
+        clearInterval(timer);
+        confirm.click();
+      } else if (++tries > 20) {
+        clearInterval(timer);
+      }
+    }, 50);
+  }
+
+  document.addEventListener("click", (event) => {
+    if (!settings.resignConfirm || !event.isTrusted) return;
+    const button = findResignButton(event.target);
+    if (!button) {
+      if (resignArmed) disarmResign();
+      return;
+    }
+    if (resignArmed === button) {
+      disarmResign();
+      confirmNativeResign();
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    disarmResign();
+    resignArmed = button;
+    button.setAttribute("data-ce-resign-armed", "true");
+    resignTimer = setTimeout(disarmResign, RESIGN_CONFIRM_MS);
+  }, true);
+
+  const RESIGN_CSS = `${RESIGN_POPOVER_SELECTOR} { opacity: 0 !important; pointer-events: none !important; } [data-ce-resign-armed="true"] { position: relative !important; background: #d93a3a !important; border-color: #d93a3a !important; color: transparent !important; } [data-ce-resign-armed="true"] > * { visibility: hidden !important; } [data-ce-resign-armed="true"]::after { content: "Really?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }`;
+
   const FEATURE_STYLES = {
+    resignConfirm: ["resign", RESIGN_CSS],
     lifetimeScore: ["lifetime", LIFETIME_CSS],
     lichessReview: ["lichess", LICHESS_CSS],
     sessionMode: ["sessionstyle", SESSION_CSS],
@@ -908,6 +967,7 @@
   function applySettings() {
     setStyle("toast", TOAST_CSS);
     for (const [key, [id, css]] of Object.entries(FEATURE_STYLES)) setStyle(id, settings[key] ? css : "");
+    if (!settings.resignConfirm) disarmResign();
     tick();
   }
 
