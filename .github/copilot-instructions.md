@@ -5,7 +5,17 @@ Private Chrome extension (Manifest V3, plain JavaScript, no build step or depend
 ## Build, test, lint
 
 There is no build, test suite, or linter. Useful checks:
-- Syntax check: `node --check content.js`, `node --check menu.js`, and `node --check background.js`
+- Syntax-check all JavaScript files:
+  ```sh
+  node --check background.js
+  node --check content.js
+  node --check extras.js
+  node --check main.js
+  node --check menu.js
+  node --check rank-up.js
+  node --check rank-up-preview.js
+  ```
+  To check a single changed file, run `node --check <file.js>` (for example, `node --check content.js`).
 - Manual test: load the extension from `chrome://extensions` (Developer mode → **Load unpacked**). After each file change, **reload the extension**, then reload the chess.com tab with `F5`.
 - Test `content.js` logic without a browser using `jsdom` (install it temporarily outside the repo; mock `chrome.storage`/`chrome.runtime` and run `content.js` with `window.eval`). `menu.js` can also be tested with `jsdom`: use test HTML with a sidebar stub (`nav#sidebar-main-menu > #favorited-tabs`), mocked `chrome.storage`, and `window.__chessEnhancerApi` outside the repo; take screenshots with, for example, `puppeteer-core` and an installed Chrome browser. Do not add `node_modules` or `package.json` to the repo.
 
