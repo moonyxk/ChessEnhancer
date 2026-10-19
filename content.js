@@ -39,11 +39,11 @@ const DAILY_GAME_LINK_SELECTOR = ".play-quick-links-play-x-min";
 const DAILY_GAME_START_SELECTOR = `${DAILY_GAME_BUTTON_SELECTOR}, ${DAILY_GAME_LINK_SELECTOR}`;
 const TIME_CONTROL_ICON_SELECTOR = "span.time-selector-icon, span.tabs-icon";
 const TIER_ROOT_CLASS = "ce-tier-on";
-// Tiers from "Bronze I" through "Legendary IV", followed by the three champion titles.
-const TIER_LABELS = ["🔔 Bronze", "🥄 Silver", "⚜ Gold", "⚔️ Platinum", "💎 Diamond", "👑 Champion", "🔮 Legendary"]
+// Tiers from "Bronze I" through "Legendary IV", followed by the three champion titles. Icons come from rank-icons.js.
+const TIER_LABELS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "Legendary"]
   .flatMap((name) => ["I", "II", "III", "IV"].map((level) => `${name} ${level}`))
-  .concat(["Legendary 🏆 Champion", "Mythical 🏆 Champion"]);
-const TIER_TOP_LABEL = "✨ Supreme Champion ✨";
+  .concat(["Legendary Champion", "Mythical Champion"]);
+const TIER_TOP_LABEL = "Supreme Champion";
 // Exclusive rating thresholds for each tier, in the order used by TIER_LABELS.
 // July 2026: Percentiles for active Chess.com players (source: chessratinghq.com, CC BY 4.0).
 // Bronze = bottom quartile, Silver up to 50%, Gold up to 75%, Platinum up to 90%, Diamond up to 97%, Champion up to 99%,
@@ -264,6 +264,7 @@ function addStyles() {
   style.id = STYLE_ID;
   style.textContent = `
     .ce-hidden-flair { display: none !important; }
+    ${window.__chessEnhancerRankIcons?.cssRules() || ""}
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
     #${TITLE_TOOLTIP_ID} { position: fixed; z-index: 2147483000; display: none; padding: 6px 10px; border-radius: 6px; color: #fff; background: #262522; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); font: 600 12px/1.3 sans-serif; pointer-events: none; white-space: nowrap; }
     .ce-player-hide-title .cc-user-title-component,
@@ -729,6 +730,7 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
     restoreOverviewRankTooltip(rating);
   }
   if (rating.dataset.chessEnhancer === "rating") {
+    delete rating.dataset.ceRankIcon;
     if (mask === "zen") {
       const currentRating = rating.textContent;
       const desiredRating = /\d[\d,.]*/.test(currentRating)
@@ -744,11 +746,13 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   if (!mask && !rating.dataset.ceRatingMask) return;
   if (!mask && preserveDisplayed) {
     delete rating.dataset.ceRatingMask;
+    delete rating.dataset.ceRankIcon;
     return;
   }
 
   const originalRating = getOriginalRating(rating);
   let desiredRating = originalRating;
+  let rankIcon = "";
   if (mask === "zen") {
     desiredRating = originalRating.replace(/\d[\d,.]*/, "?");
   } else if (mask === "tier") {
@@ -760,6 +764,7 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
       else {
         const tierLabel = tier === TIER_TOP_LABEL ? `${tier} · ${ratingText}` : tier;
         desiredRating = originalRating.replace(/\d[\d,.]*/, tierLabel);
+        rankIcon = tier;
       }
     } else if (isOverviewRating) {
       restoreOverviewRankTooltip(rating);
@@ -768,6 +773,11 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
 
   if (rating.textContent !== desiredRating) setElementText(rating, desiredRating);
   rating.dataset.ceDisplayedRating = desiredRating;
+  if (rankIcon) {
+    if (rating.dataset.ceRankIcon !== rankIcon) rating.dataset.ceRankIcon = rankIcon;
+  } else {
+    delete rating.dataset.ceRankIcon;
+  }
   if (mask) rating.dataset.ceRatingMask = mask;
   else delete rating.dataset.ceRatingMask;
 }

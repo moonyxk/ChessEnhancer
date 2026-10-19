@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="rank-up-preview.css">
   <script src="pixi.min.js" defer></script>
   <script src="pixi.unsafe-eval.min.js" defer></script>
+  <script src="rank-icons.js" defer></script>
   <script src="rank-up.js" defer></script>
   <script src="rank-up-preview.js" defer></script>
 </head>
@@ -51,7 +52,7 @@
                   </span>
                   <div class="game-over-stat-card-text">
                     <div class="game-over-stat-card-numbers">
-                      <span class="game-over-stat-card-value" id="minor-rating">💎 Diamond II</span>
+                      <span class="game-over-stat-card-value" id="minor-rating" data-ce-rank-icon="Diamond II">Diamond II</span>
                       <span class="game-over-stat-card-delta">+8</span>
                     </div>
                   </div>
@@ -81,9 +82,9 @@
         <div class="game-preview">
           <div class="game-topbar"><span>RAPID · GAME OVER</span><span class="result-tag">VICTORY</span></div>
           <div class="promotion-preview">
-            <span class="previous-rank">🔔 Bronze IV</span>
+            <span class="previous-rank" data-ce-rank-icon="Bronze IV">Bronze IV</span>
             <span class="promotion-arrow" aria-hidden="true">↑</span>
-            <strong>🥄 Silver I</strong>
+            <strong data-ce-rank-icon="Silver I">Silver I</strong>
             <small>Next tier unlocked</small>
           </div>
         </div>

@@ -166,6 +166,20 @@ const STYLES = `
   line-height: 1;
   text-shadow: 0 3px 18px rgb(255 222 153 / 56%);
 }
+.crest-svg {
+  width: 82%;
+  height: 82%;
+  filter: drop-shadow(0 3px 10px rgb(0 0 0 / 45%));
+}
+.has-rank-icon::before {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  margin-inline-end: .3em;
+  vertical-align: -.35em;
+  background: var(--rank-icon) center / contain no-repeat;
+  content: "";
+}
 .old-rank {
   color: rgb(226 224 240 / 70%);
   font-size: clamp(14px, 2.2vw, 18px);
@@ -335,6 +349,19 @@ function addText(parent, tagName, className, text) {
   element.textContent = text;
   parent.append(element);
   return element;
+}
+
+// Shows the rank's SVG icon before the label through a CSS variable (no extra DOM nodes to animate).
+function setRankIcon(element, rank) {
+  const uri = window.__chessEnhancerRankIcons?.parse(rank) ? window.__chessEnhancerRankIcons.dataUri(rank) : "";
+  element.classList.toggle("has-rank-icon", Boolean(uri));
+  if (uri) element.style.setProperty("--rank-icon", `url("${uri}")`);
+  else element.style.removeProperty("--rank-icon");
+}
+
+function setRankLabel(element, rank) {
+  element.textContent = rank;
+  setRankIcon(element, rank);
 }
 
 function makePixiLayer(stage) {
@@ -1123,12 +1150,21 @@ function makeMajorStage(root, oldRank, newRank) {
   const crest = document.createElement("div");
   crest.className = "crest";
   crest.setAttribute("aria-hidden", "true");
-  addText(crest, "span", "crest-icon", "♛");
+  const crestIcon = window.__chessEnhancerRankIcons?.element(newRank);
+  if (crestIcon) {
+    crestIcon.setAttribute("class", "crest-icon crest-svg");
+    crestIcon.setAttribute("aria-hidden", "true");
+    crest.append(crestIcon);
+  } else {
+    addText(crest, "span", "crest-icon", "♛");
+  }
   card.append(crest);
 
-  addText(card, "div", "old-rank", oldRank);
+  setRankLabel(addText(card, "div", "old-rank", ""), oldRank);
   addText(card, "div", "rank-arrow", "↑");
-  addLetters(addText(card, "div", "new-rank", ""), newRank);
+  const newRankElement = addText(card, "div", "new-rank", "");
+  setRankIcon(newRankElement, newRank);
+  addLetters(newRankElement, newRank);
   addText(card, "div", "subtitle", "New rank unlocked");
 
   return stage;
@@ -1263,7 +1299,7 @@ function makeMinorStage(root, oldRank, newRank, anchor, container, withPixi = tr
     layer.setAttribute("aria-hidden", "true");
     pill.append(layer);
   }
-  addText(pill, "span", "pill-label", oldRank);
+  setRankLabel(addText(pill, "span", "pill-label", ""), oldRank);
 
   if (withPixi) makePixiLayer(stage);
   return stage;
@@ -1334,7 +1370,7 @@ function playDerankSequence(stage, animation, anchor, newRank, container) {
   ], { duration: DERANK_SINK, easing: "ease-in", fill: "forwards" });
   timers.push(setTimeout(() => {
     label.getAnimations().forEach((item) => item.cancel());
-    label.textContent = newRank;
+    setRankLabel(label, newRank);
     label.animate([
       { transform: "translateY(-10px)", opacity: 0 },
       { transform: "translateY(0)", opacity: 1 }
@@ -1395,7 +1431,7 @@ function playMinorSequence(stage, animation, anchor, newRank) {
   const hide = anchor.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60000, fill: "forwards" });
   animation.hideAnimation = hide;
   if (reducedMotion) {
-    label.textContent = newRank;
+    setRankLabel(label, newRank);
     return;
   }
 
@@ -1425,7 +1461,7 @@ function playMinorSequence(stage, animation, anchor, newRank) {
   timers.push(setTimeout(() => {
     // Pop: swap to the new rank, scale overshoot, and a fading white ring.
     for (const element of [pill, fill, label]) element.getAnimations().forEach((item) => item.cancel());
-    label.textContent = newRank;
+        setRankLabel(label, newRank);
     pill.animate([
       { transform: "scale(1.5)" },
       { transform: "scale(.92)", offset: 0.55 },
