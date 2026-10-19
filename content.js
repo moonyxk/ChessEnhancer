@@ -44,7 +44,6 @@ const TIER_LABELS = ["🔔 Bronze", "🥄 Silver", "⚜ Gold", "⚔️ Platinum"
   .flatMap((name) => ["I", "II", "III", "IV"].map((level) => `${name} ${level}`))
   .concat(["Legendary 🏆 Champion", "Mythical 🏆 Champion"]);
 const TIER_TOP_LABEL = "✨ Supreme Champion ✨";
-const TIER_TOP_SHORT_LABEL = "✨ SC";
 // Exclusive rating thresholds for each tier, in the order used by TIER_LABELS.
 // July 2026: Percentiles for active Chess.com players (source: chessratinghq.com, CC BY 4.0).
 // Bronze = bottom quartile, Silver up to 50%, Gold up to 75%, Platinum up to 90%, Diamond up to 97%, Champion up to 99%,
@@ -683,38 +682,33 @@ function setElementText(element, text) {
   }
 }
 
-function shouldCompactOverviewTier(rating, fullLabel, originalRating) {
-  if (!rating.matches(OVERVIEW_RATING_SELECTOR)) return false;
-  const item = rating.closest(OVERVIEW_ITEM_SELECTOR);
-  if (!item || !item.clientWidth) return rating.dataset.ceTierCompact === "true";
-
-  const textStyle = getComputedStyle(rating);
-  const fitKey = `${item.clientWidth}:${originalRating}:${textStyle.font}:${textStyle.letterSpacing}`;
-  if (rating.dataset.ceTierFitKey === fitKey) return rating.dataset.ceTierCompact === "true";
-
-  if (rating.textContent !== fullLabel) setElementText(rating, fullLabel);
-  const range = document.createRange();
-  range.selectNodeContents(rating);
-  const textRects = [...range.getClientRects()];
-  const itemRect = item.getBoundingClientRect();
-  const itemStyle = getComputedStyle(item);
-  const contentLeft = itemRect.left + item.clientLeft + (Number.parseFloat(itemStyle.paddingLeft) || 0);
-  const contentRight = itemRect.left + item.clientLeft + item.clientWidth - (Number.parseFloat(itemStyle.paddingRight) || 0);
-  const overflows = textRects.length > 1 || textRects.some((rect) => (
-    rect.left < contentLeft - 1 || rect.right > contentRight + 1
-  ));
-
-  rating.dataset.ceTierFitKey = fitKey;
-  rating.dataset.ceTierCompact = String(overflows);
-  return overflows;
+function setOverviewRankTooltip(rating, rank) {
+  if (rating.dataset.ceTierTooltip !== "true") {
+    rating.dataset.ceTierOriginalTitle = rating.getAttribute("title") || "";
+    rating.dataset.ceTierHadOriginalTitle = String(rating.hasAttribute("title"));
+    rating.dataset.ceTierTooltip = "true";
+  }
+  if (rating.getAttribute("title") !== rank) rating.setAttribute("title", rank);
 }
 
-// mask: "zen" replaces the rating with "?", "tier" with the tier, and "" restores the original.
+function restoreOverviewRankTooltip(rating) {
+  if (rating.dataset.ceTierTooltip !== "true") return;
+  if (rating.dataset.ceTierHadOriginalTitle === "true") {
+    rating.setAttribute("title", rating.dataset.ceTierOriginalTitle);
+  } else {
+    rating.removeAttribute("title");
+  }
+  delete rating.dataset.ceTierOriginalTitle;
+  delete rating.dataset.ceTierHadOriginalTitle;
+  delete rating.dataset.ceTierTooltip;
+}
+
+// mask: "zen" replaces the rating with "?", "tier" with the tier (or a profile tooltip), and "" restores the original.
 function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   if (!rating) return;
-  if (mask !== "tier") {
-    delete rating.dataset.ceTierFitKey;
-    delete rating.dataset.ceTierCompact;
+  const isOverviewRating = rating.matches(OVERVIEW_RATING_SELECTOR);
+  if (mask !== "tier" || !isOverviewRating || rating.dataset.chessEnhancer === "rating") {
+    restoreOverviewRankTooltip(rating);
   }
   if (rating.dataset.chessEnhancer === "rating") {
     if (mask === "zen") {
@@ -744,16 +738,13 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
     const ratingNumber = Number(ratingText?.replace(/,/g, ""));
     if (Number.isFinite(ratingNumber) && ratingNumber > 0) {
       const tier = calculateTier(ratingNumber, timeControl);
-      const tierLabel = tier === TIER_TOP_LABEL ? `${tier} · ${ratingText}` : tier;
-      desiredRating = originalRating.replace(/\d[\d,.]*/, tierLabel);
-      if (tier === TIER_TOP_LABEL && rating.matches(OVERVIEW_RATING_SELECTOR)) {
-        if (shouldCompactOverviewTier(rating, desiredRating, originalRating)) {
-          desiredRating = originalRating.replace(/\d[\d,.]*/, `${TIER_TOP_SHORT_LABEL} · ${ratingText}`);
-        }
-      } else {
-        delete rating.dataset.ceTierFitKey;
-        delete rating.dataset.ceTierCompact;
+      if (isOverviewRating) setOverviewRankTooltip(rating, tier);
+      else {
+        const tierLabel = tier === TIER_TOP_LABEL ? `${tier} · ${ratingText}` : tier;
+        desiredRating = originalRating.replace(/\d[\d,.]*/, tierLabel);
       }
+    } else if (isOverviewRating) {
+      restoreOverviewRankTooltip(rating);
     }
   }
 
@@ -1201,7 +1192,6 @@ const observer = new MutationObserver((records) => {
   if (hasRelevantChanges) scheduleApply();
 });
 observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-window.addEventListener("resize", scheduleApply, { passive: true });
 scheduleFlairCatalogCapture();
 document.addEventListener("click", blockDailyGameStart, true);
 // Small API for menu.js and extras.js (same isolated world).

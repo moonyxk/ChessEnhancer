@@ -29,11 +29,11 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 
 ## Tier display
 
-In **Overview**, the **Tier / Rank** switch is off by default. When enabled, the rating is replaced by a tier, for example a Rapid rating of `(1500)` → `(💎 Diamond II)`. The top rank also shows the rating beside it, for example `✨ Supreme Champion ✨ · 2,950`; on profile overview cards, it shortens to `✨ SC` when the full label would overflow, keeping the rating visible. This applies to:
+In **Overview**, the **Tier / Rank** switch is off by default. When enabled, ratings are replaced by tiers, for example a Rapid rating of `(1500)` → `(💎 Diamond II)`. Profile overview cards are an exception: they keep the original Elo visible and show the corresponding rank in a tooltip on hover. Elsewhere, the top rank also shows its rating beside it, for example `✨ Supreme Champion ✨ · 2,950`. This applies to:
 
 - player rows in games (including games against bots),
 - finished-game ratings on `/game/live/…`,
-- profiles (`/member/…`): ratings for each time control and ratings in the profile's game archive,
+- profiles (`/member/…`): overview ratings keep their Elo and show the rank on hover; ratings in the profile's game archive show tiers,
 - stats pages (`/stats/…`): current rating, “Highest Rating”, and “Best Win”,
 - the game archive (`/games/archive/…`),
 - Chess.com rating tables (`/ratings`), leaderboards (`/leaderboard/…`), member listings (`/members`), and the rating sections in Friends (`/friends`), plus player cards that expose a rating.
