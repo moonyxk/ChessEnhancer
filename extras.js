@@ -1321,5 +1321,9 @@
   });
 
   postToMain({ action: "STATE_REQUEST" });
+  if (window.__chessEnhancerApi) window.__chessEnhancerApi.toast = toast;
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === "SHOW_TOAST" && typeof message.text === "string") toast(message.text.slice(0, 120));
+  });
   setInterval(tick, 500);
 })();

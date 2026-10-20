@@ -415,6 +415,30 @@ details.more p { margin-top: 6px; }
 .counter b { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
 .counter span { color: var(--muted); font-size: 13px; }
 .note { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: stretch; border: 1px solid #55524d; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.chip button { min-height: 32px; padding: 0 12px; color: var(--text); background: none; border: 0; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.chip button:hover { background: var(--surface-2); }
+.chip .chip-del { padding: 0 9px; border-left: 1px solid var(--line); color: var(--muted); }
+.preset-save { display: flex; gap: 8px; margin-top: 12px; }
+.preset-save input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #55524d;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg);
+}
+.preset-save input:focus { border-color: var(--accent); outline: 2px solid rgb(129 182 76 / 35%); outline-offset: 0; }
+.history { margin: 6px 0 0; padding: 0; list-style: none; }
+.history li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+.history li:first-child { border-top: 0; }
+.history .up { color: var(--accent); }
+.history .down { color: var(--danger); }
+.link[hidden] { display: none; }
+.history time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stepper { display: flex; gap: 8px; }
 .stepper input { flex: 1; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { margin: 0; appearance: none; }
@@ -519,6 +543,11 @@ const TEMPLATE = `
               <p>Replaces ratings in games, profiles, stats, rating tables, leaderboards, member lists, Friends, and the game archive. Rating changes and history charts are hidden. Tiers use the rating distribution (July 2026) and time control.</p>
               <p>At game over, rank steps within one tier animate only inside the modal beside your rating; crossing into another tier uses a full-screen animation. These effects work even when tier display is off. On /game/live/, Tier / Rank also replaces the modal rating with your rank. Use Preview to see both animations.</p>
             </details>
+            <details class="more" id="rank-history-details">
+              <summary>Rank history</summary>
+              <ul class="history" id="rank-history"></ul>
+              <button class="link" id="rank-history-clear" type="button">Clear history</button>
+            </details>
           </article>
           <article class="card">
             <div class="feature-head">
@@ -548,6 +577,7 @@ const TEMPLATE = `
             <div class="feature-foot"><span class="summary">0–15% <strong>green</strong> · 16–70% <strong>yellow</strong> · 71–100% <strong>red</strong></span></div>
           </article>
         </div>
+        <p class="note">Shortcuts: <strong>Alt+Shift+E</strong> menu · <strong>Alt+Shift+Z</strong> ZEN. Change them at chrome://extensions/shortcuts. The toolbar badge shows games left today.</p>
       </section>
 
       <section class="panel has-actions" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names" hidden>
@@ -582,9 +612,17 @@ const TEMPLATE = `
               ${HIDE_ROWS.map(([name, label]) => scopeRow(name, label)).join("")}
               <label class="switch-row"><span>Hide clocks<span>The clock keeps running.</span></span>${switchHtml('name="clock"', "Hide clocks")}</label>
             </section>
-            <button class="btn secondary block" id="zen-preset" type="button">Hide everything for opponent</button>
           </div>
         </form>
+        <section class="card" style="margin-top: 12px">
+          <h3 class="card-title">Presets<small>Click to apply and turn ZEN on</small></h3>
+          <div class="chips" id="zen-presets"></div>
+          <form class="preset-save" id="zen-preset-form" novalidate>
+            <input name="presetName" maxlength="24" autocomplete="off" placeholder="Name for current setup" aria-label="Preset name">
+            <button class="btn secondary" type="submit">Save</button>
+          </form>
+          <p class="note">Saved presets store the current ZEN options, including replacement names, locally.</p>
+        </section>
         <section class="card" style="margin-top: 12px">
           <h3 class="card-title">Distractions</h3>
           ${extraRow("hideClutter", "Hide page clutter", "Hides ads, coach speech bubbles, and post-game upgrade prompts.")}
@@ -803,11 +841,104 @@ quickZen.addEventListener("change", () => {
   zenForm.elements.namedItem("enabled").checked = quickZen.checked;
   saveZen();
 });
-$("#zen-preset").addEventListener("click", () => {
-  const preset = { ...readZen(), enabled: true };
-  for (const field of ZEN_SCOPE_FIELDS) preset[field] = "opponent";
-  populateZen(preset);
+const ZEN_BUILTIN_PRESETS = [
+  { label: "Hide opponent", zen: { name: "opponent", rating: "opponent", avatar: "opponent", flag: "opponent", title: "opponent", flair: "opponent", captured: "opponent" } },
+  { label: "Anonymous", zen: { name: "both", rating: "both", avatar: "both", flag: "both", title: "both", flair: "both", captured: "off", clock: false } },
+  { label: "No pressure", zen: { name: "off", rating: "both", avatar: "off", flag: "off", title: "off", flair: "off", captured: "off", clock: true } }
+];
+const ZEN_PRESET_LIMIT = 8;
+const ZEN_SCOPE_VALUES = SCOPE_OPTIONS.map(([value]) => value);
+const zenPresetList = $("#zen-presets");
+const zenPresetForm = $("#zen-preset-form");
+let zenPresets = [];
+
+function sanitizeZenPresets(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((preset) => preset && typeof preset.name === "string" && preset.name.trim() && preset.zen && typeof preset.zen === "object")
+    .slice(0, ZEN_PRESET_LIMIT)
+    .map((preset) => {
+      const zen = {
+        nameOpponent: String(preset.zen.nameOpponent ?? ""),
+        nameOwn: String(preset.zen.nameOwn ?? ""),
+        clock: Boolean(preset.zen.clock)
+      };
+      for (const field of ZEN_SCOPE_FIELDS) zen[field] = ZEN_SCOPE_VALUES.includes(preset.zen[field]) ? preset.zen[field] : "off";
+      return { name: preset.name.trim().slice(0, 24), zen };
+    });
+}
+
+function renderZenPresets() {
+  zenPresetList.replaceChildren();
+  const addChip = (label, applyKey, deleteIndex) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = label;
+    apply.dataset.applyPreset = applyKey;
+    chip.append(apply);
+    if (deleteIndex !== undefined) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "chip-del";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Delete preset ${label}`);
+      remove.dataset.deletePreset = String(deleteIndex);
+      chip.append(remove);
+    }
+    zenPresetList.append(chip);
+  };
+  ZEN_BUILTIN_PRESETS.forEach((preset, index) => addChip(preset.label, `b${index}`));
+  zenPresets.forEach((preset, index) => addChip(preset.name, `c${index}`, index));
+}
+
+async function saveZenPresets(next, message) {
+  try {
+    await chrome.storage.local.set({ zenPresets: next });
+    zenPresets = next;
+    renderZenPresets();
+    notify(message);
+  } catch (error) {
+    notify("Could not save presets.", true);
+  }
+}
+
+zenPresetList.addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-delete-preset]");
+  if (remove) {
+    saveZenPresets(zenPresets.filter((_, index) => index !== Number(remove.dataset.deletePreset)), "Preset deleted.");
+    return;
+  }
+  const apply = event.target.closest("[data-apply-preset]");
+  if (!apply) return;
+  const key = apply.dataset.applyPreset;
+  const preset = key[0] === "b" ? ZEN_BUILTIN_PRESETS[Number(key.slice(1))]?.zen : zenPresets[Number(key.slice(1))]?.zen;
+  if (!preset) return;
+  populateZen({ ...readZen(), ...preset, enabled: true });
   saveZen();
+});
+
+zenPresetForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = zenPresetForm.elements.namedItem("presetName");
+  const name = input.value.trim().slice(0, 24);
+  if (!name) {
+    notify("Enter a name for the preset.", true);
+    input.focus();
+    return;
+  }
+  const { enabled, ...zen } = readZen();
+  const existing = zenPresets.findIndex((preset) => preset.name.toLowerCase() === name.toLowerCase());
+  if (existing < 0 && zenPresets.length >= ZEN_PRESET_LIMIT) {
+    notify(`You can keep up to ${ZEN_PRESET_LIMIT} presets. Delete one first.`, true);
+    return;
+  }
+  const next = zenPresets.slice();
+  if (existing >= 0) next[existing] = { name, zen };
+  else next.push({ name, zen });
+  input.value = "";
+  saveZenPresets(sanitizeZenPresets(next), existing >= 0 ? "Preset updated." : "Preset saved.");
 });
 
 /* ---------- Tier ---------- */
@@ -829,6 +960,47 @@ $("#rank-up-preview").addEventListener("click", () => {
       notify("Could not open rank-up preview.", true);
     }
   });
+});
+
+const rankHistoryList = $("#rank-history");
+
+function renderRankHistory(history) {
+  rankHistoryList.replaceChildren();
+  const entries = (Array.isArray(history) ? history : []).filter((entry) => entry && typeof entry.from === "string" && typeof entry.to === "string");
+  $("#rank-history-clear").hidden = !entries.length;
+  if (!entries.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No rank changes recorded yet.";
+    rankHistoryList.append(empty);
+    return;
+  }
+  for (const entry of entries) {
+    const item = document.createElement("li");
+    const label = document.createElement("span");
+    const down = entry.kind === "derank";
+    label.className = down ? "down" : "up";
+    const timeControl = typeof entry.timeControl === "string" && entry.timeControl
+      ? `${entry.timeControl.charAt(0).toUpperCase()}${entry.timeControl.slice(1)} · `
+      : "";
+    label.textContent = `${down ? "▼" : "▲"} ${timeControl}${entry.from} → ${entry.to}`;
+    const time = document.createElement("time");
+    const date = new Date(entry.time);
+    time.textContent = Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    item.append(label, time);
+    rankHistoryList.append(item);
+  }
+}
+
+$("#rank-history-clear").addEventListener("click", async () => {
+  try {
+    await chrome.storage.local.set({ rankHistory: [] });
+    renderRankHistory([]);
+    notify("Rank history cleared.");
+  } catch (error) {
+    notify("Could not clear rank history.", true);
+  }
 });
 
 /* ---------- Game limit ---------- */
@@ -1179,9 +1351,12 @@ for (const select of lookSelects) {
 /* ---------- Loading and synchronization ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
-  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier",   "flairCatalog", "extras", "look", ...DAILY_LIMIT_KEYS]);
+  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS]);
   renderExtras(saved.extras);
-    renderLook(saved.look);
+  renderLook(saved.look);
+  zenPresets = sanitizeZenPresets(saved.zenPresets);
+  renderZenPresets();
+  renderRankHistory(saved.rankHistory);
   cachedFlairCatalog = Array.isArray(saved.flairCatalog) ? saved.flairCatalog : [];
   if (includeNames && !namesDirty) {
     populatePlayer("one", saved.playerOne);
@@ -1194,12 +1369,16 @@ async function loadAll({ includeNames = true } = {}) {
   renderLimit(normalizeLimit(saved), { syncField: !focusInLimit });
 }
 
+// Several keys often change together (or in quick succession); reload the form once.
+let reloadTimer;
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", "look", ...DAILY_LIMIT_KEYS];
-  if (relevant.some((key) => changes[key])) {
+  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS];
+  if (!relevant.some((key) => changes[key])) return;
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => {
     loadAll().catch(() => notify("Could not update settings.", true));
-  }
+  }, 60);
 });
 
 /* ---------- Open, close, and launchers ---------- */
@@ -1275,7 +1454,24 @@ const scheduleSync = () => {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncLauncher, 200);
 };
-new MutationObserver(scheduleSync).observe(document.body, { childList: true, subtree: true });
+const sidebarItemSelector = `#${SIDEBAR_ITEM_ID}`;
+// Only structural changes near the sidebar can move or remove our launcher.
+function sidebarMayHaveChanged(records) {
+  const touchesSidebar = (node) => node instanceof Element
+    && (node.matches(SIDEBAR_MOUNT_SELECTOR) || node.matches(sidebarItemSelector)
+      || node.querySelector(SIDEBAR_MOUNT_SELECTOR) !== null || node.querySelector(sidebarItemSelector) !== null);
+  return records.some((record) => record.type === "childList"
+    && (record.target.closest?.(SIDEBAR_MOUNT_SELECTOR)
+      || [...record.addedNodes, ...record.removedNodes].some(touchesSidebar)));
+}
+const onPageChange = (records) => {
+  if (sidebarMayHaveChanged(records)) scheduleSync();
+};
+if (window.__chessEnhancerApi?.onDomChange) {
+  window.__chessEnhancerApi.onDomChange(onPageChange);
+} else {
+  new MutationObserver(onPageChange).observe(document.body, { childList: true, subtree: true });
+}
 window.addEventListener("resize", scheduleSync);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

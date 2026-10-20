@@ -1,10 +1,22 @@
 const CHESS_URL = /^https:\/\/(www\.)?chess\.com\//;
+const DAILY_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
+const ZEN_TOGGLE_DEFAULTS = {
+  name: "opponent",
+  nameOpponent: "Player1",
+  nameOwn: "Player2",
+  rating: "opponent",
+  avatar: "off",
+  flag: "off",
+  title: "off",
+  flair: "off",
+  captured: "off",
+  clock: false
+};
 
-// The toolbar button opens the menu in the current chess.com tab.
-chrome.action.onClicked.addListener(async (tab) => {
+async function toggleMenu(tab, { openChessWhenElsewhere }) {
   try {
-    if (!tab.id || !CHESS_URL.test(tab.url || "")) {
-      await chrome.tabs.create({ url: "https://www.chess.com/play" });
+    if (!tab?.id || !CHESS_URL.test(tab.url || "")) {
+      if (openChessWhenElsewhere) await chrome.tabs.create({ url: "https://www.chess.com/play" });
       return;
     }
 
@@ -20,7 +32,55 @@ chrome.action.onClicked.addListener(async (tab) => {
   } catch (error) {
     console.error("ChessEnhancer: Could not open the menu.", error);
   }
+}
+
+// The toolbar button opens the menu in the current chess.com tab.
+chrome.action.onClicked.addListener((tab) => toggleMenu(tab, { openChessWhenElsewhere: true }));
+
+async function toggleZen(tab) {
+  const saved = await chrome.storage.local.get("zen");
+  const enabled = !saved.zen?.enabled;
+  await chrome.storage.local.set({ zen: { ...ZEN_TOGGLE_DEFAULTS, ...saved.zen, enabled } });
+  if (tab?.id && CHESS_URL.test(tab.url || "")) {
+    chrome.tabs.sendMessage(tab.id, { type: "SHOW_TOAST", text: enabled ? "ZEN mode on" : "ZEN mode off" }).catch(() => {});
+  }
+}
+
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  try {
+    const activeTab = tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (command === "toggle-menu") await toggleMenu(activeTab, { openChessWhenElsewhere: false });
+    else if (command === "toggle-zen") await toggleZen(activeTab);
+  } catch (error) {
+    console.error("ChessEnhancer: Shortcut failed.", error);
+  }
 });
+
+// Toolbar badge: games left today (hidden while the limit is disabled).
+async function updateBadge() {
+  try {
+    const saved = await chrome.storage.local.get(DAILY_KEYS);
+    const disabledByZero = saved.dailyGameLimit === 0;
+    const limit = Number.isInteger(saved.dailyGameLimit) && saved.dailyGameLimit >= 1 ? saved.dailyGameLimit : disabledByZero ? 1 : 3;
+    const enabled = !disabledByZero && saved.dailyGameLimitEnabled !== false;
+    const played = saved.dailyGameDate === localDateKey() && Number.isInteger(saved.dailyGamesToday) ? Math.max(0, saved.dailyGamesToday) : 0;
+    const remaining = Math.max(0, limit - played);
+    await chrome.action.setBadgeText({ text: enabled ? String(remaining) : "" });
+    await chrome.action.setBadgeBackgroundColor({ color: remaining === 0 ? "#c0392b" : remaining === 1 ? "#d68910" : "#5d8a2e" });
+    await chrome.action.setTitle({
+      title: enabled ? `ChessEnhancer: ${remaining} ${remaining === 1 ? "game" : "games"} left today` : "Open ChessEnhancer menu"
+    });
+  } catch (error) {
+    console.error("ChessEnhancer: Could not update the badge.", error);
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "local" && DAILY_KEYS.some((key) => changes[key])) updateBadge();
+});
+chrome.runtime.onStartup.addListener(updateBadge);
+chrome.runtime.onInstalled.addListener(updateBadge);
+updateBadge();
 
 // Rank-up rendering and Lichess import.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

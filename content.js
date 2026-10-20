@@ -100,8 +100,16 @@ const DEFAULT_OPPONENT_NAME = "Player1";
 const DEFAULT_OWN_NAME = "Player2";
 
 let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {} };
+const RANK_HISTORY_KEY = "rankHistory";
+const RANK_HISTORY_LIMIT = 30;
 let applyTimer;
+let applyIdleHandle;
+let domObserver;
+let pendingFullApply = false;
+const pendingDirtyRows = new Set();
 let dailyGameState;
+let dailyReloadQueued = false;
+let rankHistoryQueue = Promise.resolve();
 let dailyGameWriteQueue = Promise.resolve();
 const rankProgress = new Map();
 const observedOverviewItems = new Set();
@@ -109,7 +117,7 @@ const overviewResizeObserver = typeof ResizeObserver === "function"
   ? new ResizeObserver(() => scheduleApply())
   : null;
 let currentRankPlayer;
-if (!overviewResizeObserver) window.addEventListener("resize", scheduleApply);
+if (!overviewResizeObserver) window.addEventListener("resize", () => scheduleApply());
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -242,6 +250,10 @@ function applyDailyGameLimit() {
   }
 }
 
+function notifyDailyLimit(message) {
+  window.__chessEnhancerApi?.toast?.(message);
+}
+
 function blockDailyGameStart(event) {
   if (!(event.target instanceof Element)) return;
   const startElement = event.target.closest(DAILY_GAME_START_SELECTOR);
@@ -251,6 +263,7 @@ function blockDailyGameStart(event) {
     event.preventDefault();
     event.stopImmediatePropagation();
     applyDailyGameLimit();
+    notifyDailyLimit("Daily game limit reached. You can play again tomorrow.");
     return;
   }
 
@@ -263,6 +276,11 @@ function countDailyGameStart() {
     if (dailyGameState.date !== today) dailyGameState = { ...dailyGameState, date: today, gamesToday: 0 };
     dailyGameState.gamesToday += 1;
     applyDailyGameLimit();
+    if (dailyGameState.enabled) {
+      const remaining = dailyGameState.limit - dailyGameState.gamesToday;
+      if (remaining === 1) notifyDailyLimit("Heads up: one game left before today's limit.");
+      else if (remaining <= 0) notifyDailyLimit("This was your last game for today.");
+    }
   }
 
   dailyGameWriteQueue = dailyGameWriteQueue
@@ -632,6 +650,17 @@ function readRatingNumber(rating) {
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
 
+function recordRankChange(kind, previous, current, timeControl, rating) {
+  const entry = { time: Date.now(), kind, from: previous.rank, to: current.rank, timeControl: String(timeControl || ""), rating };
+  rankHistoryQueue = rankHistoryQueue
+    .then(() => chrome.storage.local.get(RANK_HISTORY_KEY))
+    .then((saved) => {
+      const history = Array.isArray(saved[RANK_HISTORY_KEY]) ? saved[RANK_HISTORY_KEY] : [];
+      return chrome.storage.local.set({ [RANK_HISTORY_KEY]: [entry, ...history].slice(0, RANK_HISTORY_LIMIT) });
+    })
+    .catch((error) => console.error("ChessEnhancer: Could not save rank history.", error));
+}
+
 function trackRankUp(rows, zen) {
   const ownRow = rows.find((row) => row.closest(".board-layout-bottom"));
   const usernameElement = ownRow ? getRowUsernameElement(ownRow) : null;
@@ -679,6 +708,7 @@ function trackRankUp(rows, zen) {
     && !ownRatingHidden
     && ratingNumber < previous.rating
     && current.index < previous.index) {
+    recordRankChange("derank", previous, current, timeControl, ratingNumber);
     if (typeof window.__chessEnhancerRankUp?.show === "function") {
       window.__chessEnhancerRankUp.show({
         kind: "derank",
@@ -695,6 +725,7 @@ function trackRankUp(rows, zen) {
     && !customRating
     && !ownRatingHidden) {
     const kind = current.family === previous.family ? "minor" : "major";
+    recordRankChange(kind, previous, current, timeControl, ratingNumber);
     if (typeof window.__chessEnhancerRankUp?.show === "function") {
       window.__chessEnhancerRankUp.show({
         kind,
@@ -1158,6 +1189,22 @@ function applySettings() {
   applyProfileUsers();
   applyTierPages(tierEnabled);
   applyDailyGameLimit();
+  // Our own DOM edits are idempotent; drop their records so they do not trigger another pass.
+  domObserver?.takeRecords();
+}
+
+// Light pass for changes that only touched known player rows (for example a live rating update).
+function applyDirtyRows(dirtyRows) {
+  const zen = settings.zen?.enabled ? settings.zen : {};
+  const tierEnabled = Boolean(settings.tier?.enabled);
+  const rows = playerRows();
+  if (dirtyRows.some((row) => !rows.includes(row))) {
+    applySettings();
+    return;
+  }
+  trackRankUp(rows, zen);
+  for (const row of dirtyRows) applyRow(row, rows, zen, tierEnabled);
+  domObserver?.takeRecords();
 }
 
 function applyProfileUsers() {
@@ -1185,10 +1232,36 @@ function applyProfileUsers() {
   }
 }
 
-function scheduleApply() {
-  clearTimeout(applyTimer);
-  applyTimer = setTimeout(applySettings, 100);
+function runScheduledApply() {
+  applyIdleHandle = undefined;
+  const dirtyRows = [...pendingDirtyRows];
+  const full = pendingFullApply || !dirtyRows.length;
+  pendingFullApply = false;
+  pendingDirtyRows.clear();
+  if (full) applySettings();
+  else applyDirtyRows(dirtyRows);
 }
+
+// Without an argument everything is re-applied; with a row only that row (unless a full pass is also pending).
+function scheduleApply(dirtyRow) {
+  if (dirtyRow) pendingDirtyRows.add(dirtyRow);
+  else pendingFullApply = true;
+  clearTimeout(applyTimer);
+  applyTimer = setTimeout(() => {
+    applyTimer = undefined;
+    // Hidden tabs wait until they are visible again.
+    if (document.hidden) return;
+    if (typeof requestIdleCallback === "function") {
+      if (applyIdleHandle === undefined) applyIdleHandle = requestIdleCallback(runScheduledApply, { timeout: 400 });
+    } else {
+      runScheduledApply();
+    }
+  }, 100);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (pendingFullApply || pendingDirtyRows.size)) scheduleApply(pendingFullApply ? undefined : [...pendingDirtyRows][0]);
+});
 
 function rowFlairs(row) {
   const uniqueFlairs = new Map();
@@ -1306,17 +1379,44 @@ loadSettings()
   .then(applySettings)
   .catch((error) => console.error("ChessEnhancer: Could not load settings.", error));
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "local") return;
-
-  if (DAILY_LIMIT_KEYS.some((key) => changes[key])) {
+function scheduleDailyReload() {
+  if (dailyReloadQueued) return;
+  dailyReloadQueued = true;
+  setTimeout(() => {
+    dailyReloadQueued = false;
     loadDailyGameState()
       .then(applyDailyGameLimit)
       .catch((error) => console.error("ChessEnhancer: Could not update game limit.", error));
-  }
+  }, 50);
+}
 
+// The day rolls over while the page stays open: re-read the counter right after local midnight and when the tab wakes up.
+let midnightTimer;
+function armMidnightReset() {
+  clearTimeout(midnightTimer);
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+  midnightTimer = setTimeout(() => {
+    scheduleDailyReload();
+    armMidnightReset();
+  }, Math.min(nextMidnight - now, 2 ** 31 - 1));
+}
+armMidnightReset();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  armMidnightReset();
+  if (dailyGameState && dailyGameState.date !== localDateKey()) scheduleDailyReload();
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local") return;
+
+  if (DAILY_LIMIT_KEYS.some((key) => changes[key])) scheduleDailyReload();
+
+  let settingsChanged = false;
   for (const key of [...STORAGE_KEYS, FLAIR_CATALOG_KEY]) {
     if (!changes[key]) continue;
+    settingsChanged = true;
 
     const previous = settings[key] || {};
     const next = changes[key].newValue || {};
@@ -1326,7 +1426,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     settings[key] = next;
   }
 
-  scheduleApply();
+  if (settingsChanged) scheduleApply();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -1358,33 +1458,70 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 });
 
-const observer = new MutationObserver((records) => {
-  scheduleFlairCatalogCapture();
-  const isRelevant = (element) => element instanceof Element
-    && (element.closest(PLAYER_ROW_SELECTOR) || element.closest(TIER_WATCH_SELECTOR)
-      || element.closest(DAILY_GAME_START_SELECTOR) || element.closest(".cc-user-block-component")
-      || element.closest(USERNAME_SELECTOR));
-  const hasRelevantChanges = records.some((record) => {
-    if (isRelevant(record.target instanceof Element ? record.target : record.target.parentElement)) return true;
-    return [...record.addedNodes, ...record.removedNodes].some((node) => (
-      node instanceof Element
-      && (node.matches(PLAYER_ROW_SELECTOR) || node.querySelector(PLAYER_ROW_SELECTOR)
-        || node.matches(TIER_WATCH_SELECTOR) || node.querySelector(TIER_WATCH_SELECTOR)
-        || node.matches(DAILY_GAME_START_SELECTOR) || node.querySelector(DAILY_GAME_START_SELECTOR)
-        || node.matches(USERNAME_SELECTOR) || node.querySelector(USERNAME_SELECTOR)
-        || node.matches(".cc-user-block-component") || node.querySelector(".cc-user-block-component"))
-    ));
-  });
+const RELEVANT_SELECTOR = [
+  PLAYER_ROW_SELECTOR, TIER_WATCH_SELECTOR, DAILY_GAME_START_SELECTOR, ".cc-user-block-component", USERNAME_SELECTOR
+].join(", ");
+const FULL_PASS_SELECTOR = `${TIER_WATCH_SELECTOR}, ${DAILY_GAME_START_SELECTOR}, .cc-user-block-component, ${USERNAME_SELECTOR}`;
 
-  if (hasRelevantChanges) scheduleApply();
+// Returns "full" when a whole pass is needed, a player row for a row-only change, or null when irrelevant.
+function classifyMutationTarget(element) {
+  if (!(element instanceof Element)) return null;
+  const row = element.closest(PLAYER_ROW_SELECTOR);
+  if (row) return element.closest(TIER_WATCH_SELECTOR) || element.closest(DAILY_GAME_START_SELECTOR) ? "full" : row;
+  return element.closest(FULL_PASS_SELECTOR) ? "full" : null;
+}
+
+function nodeAffectsPage(node) {
+  return node instanceof Element && (node.matches(RELEVANT_SELECTOR) || node.querySelector(RELEVANT_SELECTOR) !== null);
+}
+
+function handleDomChanges(records) {
+  scheduleFlairCatalogCapture();
+  const dirtyRows = new Set();
+  for (const record of records) {
+    const hit = classifyMutationTarget(record.target instanceof Element ? record.target : record.target.parentElement);
+    if (hit === "full") {
+      scheduleApply();
+      return;
+    }
+    if (hit) dirtyRows.add(hit);
+    if (record.type !== "childList") continue;
+    for (const list of [record.addedNodes, record.removedNodes]) {
+      for (const node of list) {
+        if (nodeAffectsPage(node)) {
+          scheduleApply();
+          return;
+        }
+      }
+    }
+  }
+  for (const row of dirtyRows) scheduleApply(row);
+}
+
+// One shared MutationObserver for all scripts in this isolated world; subscribers get the raw records.
+const domSubscribers = new Set();
+domObserver = new MutationObserver((records) => {
+  for (const subscriber of domSubscribers) {
+    try {
+      subscriber(records);
+    } catch (error) {
+      console.error("ChessEnhancer: DOM observer callback failed.", error);
+    }
+  }
 });
-observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+domSubscribers.add(handleDomChanges);
+domObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 scheduleFlairCatalogCapture();
 document.addEventListener("click", blockDailyGameStart, true);
 // Small API for menu.js and extras.js (same isolated world).
 // isGameStartElement/countGameStart: Session mode starts games without a real click,
 // so the game limit can count them without double-counting recognized click starts.
+// onDomChange: subscribe to the shared MutationObserver (returns an unsubscribe function).
 window.__chessEnhancerApi = {
+  onDomChange: (callback) => {
+    domSubscribers.add(callback);
+    return () => domSubscribers.delete(callback);
+  },
   getPageData,
   isGameStartElement: (element) => element instanceof Element && element.matches(DAILY_GAME_START_SELECTOR),
   countGameStart: countDailyGameStart

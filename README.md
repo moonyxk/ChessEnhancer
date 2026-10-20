@@ -24,8 +24,9 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 - **Rating as `?`**: replaces the rating number, for example `(1500)` → `(?)`.
 - **Hide**: profile picture, country flag, title (GM, IM, etc.), flair/badges, and captured pieces.
 - **Hide clocks**: hides the clocks while time continues to run.
-- **Hide everything for opponent**: applies all options to the opponent with one click.
+- **Presets**: apply **Hide opponent**, **Anonymous**, or **No pressure** with one click (this also turns ZEN on), or save the current setup under your own name (up to 8, stored locally).
 - Use **ZEN mode enabled** to turn all ZEN options on or off at once.
+- **Shortcuts**: `Alt+Shift+E` opens or closes the menu and `Alt+Shift+Z` toggles ZEN. Change them at `chrome://extensions/shortcuts`.
 
 ## Comfort options
 
@@ -92,9 +93,11 @@ The ranges below show which rank each Chess.com rating (Elo) displays. Both ends
 
 Post-game and profile/archive rating-change deltas, plus rating-history charts on stats pages, are hidden. Standard player cards elsewhere are converted when Chess.com exposes both a username and rating. **ZEN** (“Rating as `?`”) and a custom rating take precedence over tier display. Pages only change where Chess.com exposes a numeric rating; for example, the Top Players directory currently has no rating value to replace. The idea comes from the ChessTier extension.
 
+The **Rank history** list in the Tier / Rank card on **Overview** shows your last 30 rank changes (including drops) with time control and date. It is stored locally and can be cleared there.
+
 ## Daily game limit
 
-In **Limit**, you can see how many games have been started today and set a limit of **1** or more (default: **3**, with no maximum); enter **0** to disable the limit. Use **Game limit enabled** to turn blocking on or off at any time; when disabled, ChessEnhancer continues counting but does not block games. ChessEnhancer counts clicks on detected start options for new games, rematches, and quick games; games started automatically by **Session mode** are also counted. The counter is shared across all chess.com tabs in this browser. Once the active limit is reached, detected start buttons are disabled and quick-game links are hidden. The counter resets daily based on the browser's local date. The counter and limit are stored only in this browser's `chrome.storage.local`. A click on a start option is counted; ChessEnhancer does not verify that chess.com actually loaded the game.
+In **Limit**, you can see how many games have been started today and set a limit of **1** or more (default: **3**, with no maximum); enter **0** to disable the limit. Use **Game limit enabled** to turn blocking on or off at any time; when disabled, ChessEnhancer continues counting but does not block games. ChessEnhancer counts clicks on detected start options for new games, rematches, and quick games; games started automatically by **Session mode** are also counted. The counter is shared across all chess.com tabs in this browser. Once the active limit is reached, detected start buttons are disabled and quick-game links are hidden. The counter resets daily based on the browser's local date. The counter and limit are stored only in this browser's `chrome.storage.local`. A click on a start option is counted; ChessEnhancer does not verify that chess.com actually loaded the game. The toolbar icon shows a badge with the games left today (hidden while the limit is disabled; it refreshes whenever the counter changes), a short notice appears when one game is left and when the limit is reached, and the counter is also re-read right after local midnight on open pages.
 
 ## Extra features (Overview, Comfort, ZEN, and Limit)
 

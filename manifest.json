@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChessEnhancer",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Customize names, titles, ratings, flags, flairs, ZEN, tiers, rank-up animations, and daily game limits on chess.com.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -72,5 +72,15 @@
       "32": "icons/icon-32.png"
     },
     "default_title": "Open ChessEnhancer menu"
+  },
+  "commands": {
+    "toggle-menu": {
+      "suggested_key": { "default": "Alt+Shift+E" },
+      "description": "Open or close the ChessEnhancer menu"
+    },
+    "toggle-zen": {
+      "suggested_key": { "default": "Alt+Shift+Z" },
+      "description": "Turn ZEN mode on or off"
+    }
   }
 }
