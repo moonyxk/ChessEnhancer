@@ -25,6 +25,7 @@
     fullHeightBoard: false,
     hideClutter: false,
     friendsScore: false,
+    riskFactor: false,
     sessionMode: false,
     rankUpSound: false
   };
@@ -1058,6 +1059,199 @@
     }
   }
 
+  /* ---------- Risk factor ---------- */
+
+  const RISK_CACHE_KEY = "riskCache";
+  const RISK_CACHE_TTL = 2 * 60 * 60 * 1000;
+  const RISK_CACHE_MAX = 40;
+  const RISK_RETRY_MS = 60000;
+  const RISK_MIN_GAMES = 5;
+  const RISK_BADGE_CLASS = "ce-risk";
+  const USER_BLOCK_SELECTOR = ".cc-user-block-component";
+  const RISK_CSS = `.${RISK_BADGE_CLASS} { display: inline-flex; align-items: center; margin-inline-start: 6px; padding: 1px 7px; border-radius: 10px; font: 700 11px/16px system-ui, sans-serif; white-space: nowrap; cursor: help; color: var(--ce-risk, #9b9893); background: color-mix(in srgb, var(--ce-risk, #9b9893) 18%, transparent); border: 1px solid color-mix(in srgb, var(--ce-risk, #9b9893) 45%, transparent); } .${RISK_BADGE_CLASS}[data-level="low"] { --ce-risk: #81b64c; } .${RISK_BADGE_CLASS}[data-level="medium"] { --ce-risk: #f5c242; } .${RISK_BADGE_CLASS}[data-level="high"] { --ce-risk: #e5524f; }`;
+
+  const riskResults = new Map();
+  let riskStorageLoaded = false;
+
+  const riskLevel = (risk) => risk <= 15 ? "low" : risk <= 70 ? "medium" : "high";
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  // Move times of one side, taken from the "%clk" comments of the PGN.
+  function moveTimes(pgn, isWhite, timeControl) {
+    const clocks = [...pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)]
+      .map((match) => Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]));
+    const increment = Number(String(timeControl || "").split("+")[1]) || 0;
+    const times = [];
+    for (let index = isWhite ? 0 : 1; index < clocks.length; index += 2) {
+      if (index < 2) continue;
+      const time = clocks[index - 2] - clocks[index] + increment;
+      if (time >= 0) times.push(time);
+    }
+    return times;
+  }
+
+  function analyzeRisk(username, data) {
+    const name = username.toLowerCase();
+    if (/^closed:fair_play/i.test(data.status || "")) {
+      return { risk: 100, games: data.games.length, reasons: ["Account closed for fair play violations"] };
+    }
+    const games = data.games.filter((game) => [game.white?.username, game.black?.username].some((value) => String(value).toLowerCase() === name));
+    if (games.length < RISK_MIN_GAMES) return { risk: null, games: games.length, reasons: [] };
+
+    let wins = 0;
+    let scoreSum = 0;
+    const counts = { accuracy: 0, uniform: 0, upset: 0 };
+    const ratings = new Map();
+    for (const game of games) {
+      const isWhite = String(game.white?.username).toLowerCase() === name;
+      const me = isWhite ? game.white : game.black;
+      const opponent = isWhite ? game.black : game.white;
+      const won = me.result === "win";
+      if (won) wins += 1;
+      const moves = (game.pgn.match(/\d+\.(?!\.)/g) || []).length;
+      let score = 0;
+
+      const accuracy = Number(game.accuracies?.[isWhite ? "white" : "black"]);
+      if (Number.isFinite(accuracy) && moves >= 25) {
+        const points = accuracy >= 98 ? 1 : accuracy >= 95 ? 0.75 : accuracy >= 92 ? 0.45 : accuracy >= 90 ? 0.25 : 0;
+        if (points) counts.accuracy += 1;
+        score += points;
+      }
+
+      if (game.timeClass && !["bullet", "daily"].includes(game.timeClass) && game.timeControl !== undefined) {
+        const times = moveTimes(game.pgn, isWhite, game.timeControl).slice(4);
+        if (times.length >= 25) {
+          const mean = times.reduce((sum, value) => sum + value, 0) / times.length;
+          const deviation = Math.sqrt(times.reduce((sum, value) => sum + (value - mean) ** 2, 0) / times.length);
+          const variation = mean > 0 ? deviation / mean : Infinity;
+          if (mean >= 1.5 && variation < 0.6) {
+            counts.uniform += 1;
+            score += (variation < 0.45 ? 0.5 : 0.25) * (won ? 1 : 0.5);
+          }
+        }
+      }
+
+      const gap = Number(opponent.rating) - Number(me.rating);
+      if (won && gap >= 150) {
+        counts.upset += 1;
+        score += gap >= 250 ? 0.35 : 0.15;
+      }
+
+      scoreSum += Math.min(1, score);
+      if (game.timeClass && Number.isFinite(Number(me.rating))) {
+        const history = ratings.get(game.timeClass) || [];
+        history.push(Number(me.rating));
+        ratings.set(game.timeClass, history);
+      }
+    }
+
+    let risk = (scoreSum / games.length) * 100 * 1.5;
+    const reasons = [];
+    if (counts.accuracy) reasons.push(`${counts.accuracy} game${counts.accuracy > 1 ? "s" : ""} with very high accuracy`);
+    if (counts.uniform) reasons.push(`${counts.uniform} game${counts.uniform > 1 ? "s" : ""} with unusually even move times`);
+    if (counts.upset) reasons.push(`${counts.upset} win${counts.upset > 1 ? "s" : ""} against much higher-rated players`);
+
+    const winRate = wins / games.length;
+    if (games.length >= 10 && winRate >= 0.8) {
+      risk += winRate >= 0.9 ? 15 : 8;
+      reasons.push(`${Math.round(winRate * 100)}% win rate`);
+    }
+    // Games are newest first, so the rating gain is newest minus oldest.
+    const gain = Math.max(0, ...[...ratings.values()].filter((history) => history.length >= 5).map((history) => history[0] - history[history.length - 1]));
+    if (gain >= 150) {
+      risk += gain >= 250 ? 15 : 8;
+      reasons.push(`+${gain} rating in ${games.length} games`);
+    }
+    return { risk: clamp(Math.round(risk), 0, 100), games: games.length, reasons };
+  }
+
+  async function loadRiskStorage() {
+    if (riskStorageLoaded) return;
+    riskStorageLoaded = true;
+    try {
+      const saved = (await chrome.storage.local.get(RISK_CACHE_KEY))[RISK_CACHE_KEY] || {};
+      for (const [name, entry] of Object.entries(saved)) {
+        if (Date.now() - entry.at < RISK_CACHE_TTL && !riskResults.has(name)) riskResults.set(name, { state: "done", ...entry });
+      }
+    } catch (error) {
+      console.warn("ChessEnhancer: Could not read risk cache.", error);
+    }
+  }
+
+  async function saveRiskStorage() {
+    const entries = [...riskResults.entries()]
+      .filter(([, entry]) => entry.state === "done")
+      .sort((left, right) => right[1].at - left[1].at)
+      .slice(0, RISK_CACHE_MAX)
+      .map(([name, { risk, games, reasons, at }]) => [name, { risk, games, reasons, at }]);
+    await chrome.storage.local.set({ [RISK_CACHE_KEY]: Object.fromEntries(entries) });
+  }
+
+  async function requestRisk(username) {
+    const name = username.toLowerCase();
+    const existing = riskResults.get(name);
+    if (existing?.state === "loading") return;
+    if (existing?.state === "done" && Date.now() - existing.at < RISK_CACHE_TTL) return;
+    if (existing?.state === "failed" && Date.now() - existing.at < RISK_RETRY_MS) return;
+    riskResults.set(name, { state: "loading", at: Date.now() });
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "FETCH_RISK_GAMES", username: name });
+      if (!response?.ok) throw new Error("Could not load games");
+      const result = response.notFound ? { risk: null, games: 0, reasons: [] } : analyzeRisk(name, response);
+      riskResults.set(name, { state: "done", ...result, at: Date.now() });
+      await saveRiskStorage();
+    } catch (error) {
+      riskResults.set(name, { state: "failed", at: Date.now() });
+      console.warn("ChessEnhancer: Could not calculate risk factor.", error);
+    }
+  }
+
+  function removeRiskBadges() {
+    document.querySelectorAll(`.${RISK_BADGE_CLASS}`).forEach((element) => element.remove());
+  }
+
+  function riskBadgeContent(entry) {
+    if (!entry || entry.state === "loading") return { text: "Risk …", level: "", title: "Checking the last 15 games…" };
+    if (entry.state === "failed") return { text: "Risk ?", level: "", title: "Could not load the game history." };
+    if (entry.risk === null) return { text: "Risk ?", level: "", title: "Not enough recent games to estimate a risk factor." };
+    const detail = entry.reasons.length ? entry.reasons.join("; ") : "No suspicious patterns found";
+    return {
+      text: `Risk ${entry.risk}%`,
+      level: riskLevel(entry.risk),
+      title: `Estimated from the last ${entry.games} games (heuristic, not proof): ${detail}.`
+    };
+  }
+
+  function riskTick() {
+    if (!settings.riskFactor || !isGamePath() || isBotGamePath()) {
+      removeRiskBadges();
+      return;
+    }
+    loadRiskStorage().catch(() => {});
+    const own = (readContext()?.username || readFriendsUsername() || "").toLowerCase();
+    for (const side of ["top", "bottom"]) {
+      const usernameElement = playerContainer(side)?.querySelector(USERNAME_SELECTOR);
+      const username = playerUsername(side);
+      const block = usernameElement && (usernameElement.closest(USER_BLOCK_SELECTOR) || usernameElement.parentElement);
+      if (!block || !username || !own || username.toLowerCase() === own) {
+        block?.querySelector(`:scope > .${RISK_BADGE_CLASS}`)?.remove();
+        continue;
+      }
+      requestRisk(username).catch(() => {});
+
+      let badge = block.querySelector(`:scope > .${RISK_BADGE_CLASS}`);
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = RISK_BADGE_CLASS;
+      }
+      const { text, level, title } = riskBadgeContent(riskResults.get(username.toLowerCase()));
+      if (badge.textContent !== text) badge.textContent = text;
+      if (badge.dataset.level !== level) badge.dataset.level = level;
+      if (badge.title !== title) badge.title = title;
+      if (badge.parentElement !== block || block.lastElementChild !== badge) block.append(badge);
+    }
+  }
+
   const RESIGN_CSS = `${RESIGN_POPOVER_SELECTOR} { opacity: 0 !important; pointer-events: none !important; } [data-ce-resign-armed="true"] { position: relative !important; background: #d93a3a !important; border-color: #d93a3a !important; color: transparent !important; } [data-ce-resign-armed="true"] > * { visibility: hidden !important; } [data-ce-resign-armed="true"]::after { content: "Really?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }`;
 
   const FEATURE_STYLES = {
@@ -1071,6 +1265,7 @@
     lichessReview: ["lichess", LICHESS_CSS],
     sessionMode: ["sessionstyle", SESSION_CSS],
     friendsScore: ["friends", ".ce-my-score-row { border-left: 3px solid #81b64c !important; background-color: rgb(129 182 76 / 15%) !important; }"],
+    riskFactor: ["risk", RISK_CSS],
     hideClutter: ["clutter", `.game-over-coach-speech-component, .game-over-ad-container-component, .game-over-ad-sidecar-component, .evaluation-upgrade, [data-cy="game-over-ad-container"], #board-layout-ad { display: none !important; }`]
   };
   const TOAST_CSS = `#ce-x-toast { position: fixed; bottom: 24px; left: 50%; z-index: 10002; padding: 10px 16px; border-radius: 8px; color: #fff; background: #262421; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); font: 14px system-ui, sans-serif; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity 0.2s; } #ce-x-toast[data-show="true"] { opacity: 1; }`;
@@ -1087,7 +1282,7 @@
     if (ticking) return;
     ticking = true;
     try {
-      for (const step of [lichessTick, sessionTick, streamsTick, reloadTick, coordinatesTick]) {
+      for (const step of [lichessTick, sessionTick, streamsTick, reloadTick, coordinatesTick, riskTick]) {
         try { step(); } catch (error) { console.warn("ChessEnhancer-Extras:", error); }
       }
       lifetimeTick().catch((error) => console.warn("ChessEnhancer: Could not update lifetime score.", error));

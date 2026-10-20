@@ -101,6 +101,7 @@ In **Limit**, you can see how many games have been started today and set a limit
 All switches are off by default and are stored in `chrome.storage.local` under `extras`.
 
 - **Overview:** Lifetime score against your opponent, including Chess.com bots. Bot scores are saved locally per account and bot.
+- **Overview → Risk factor:** Reads your opponent's last 15 public games (Chess.com public API, host permission `https://api.chess.com/pub/player/*`) and shows a 0–100% risk badge after their flag and flair: 0–15% green, 16–70% yellow, 71–100% red. The heuristic uses very high accuracy (reviewed games), unusually even move times, wins against much higher-rated players, win rate, rating gain, and fair-play account closures. It is an estimate, not proof; with fewer than 5 games it shows `?`. Results are cached locally for 2 hours and not shown against bots.
 - **Comfort:** Lichess review and your rating on the Friends page.
 - **ZEN → Distractions:** Hide distracting elements.
 - **Limit → Session mode:** Set a goal in games, wins, minutes, or losses and view a summary.

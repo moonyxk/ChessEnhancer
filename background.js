@@ -60,6 +60,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
     return true;
   }
+  if (message?.type === "FETCH_RISK_GAMES" && typeof message.username === "string") {
+    if (!CHESS_URL.test(sender.url || "")) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    fetchRiskGames(message.username)
+      .then((data) => sendResponse({ ok: true, ...data }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message?.type === "IMPORT_LICHESS" && typeof message.pgn === "string") {
     importToLichess(message.pgn)
       .then((url) => sendResponse({ ok: true, url }))
@@ -90,6 +100,52 @@ async function recordDailyGameStart() {
     dailyGameDate: today,
     dailyGamesToday: stored + 1
   });
+}
+
+// Risk factor: reads the opponent's public game history (read-only, no cookies, nothing is sent anywhere else).
+const RISK_GAME_COUNT = 15;
+const RISK_MAX_ARCHIVES = 3;
+
+async function chessApi(path) {
+  const response = await fetch(`https://api.chess.com/pub/player/${path}`, { credentials: "omit", headers: { Accept: "application/json" } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Chess.com API ${response.status}`);
+  return response.json();
+}
+
+async function fetchRiskGames(rawUsername) {
+  const username = rawUsername.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{2,40}$/.test(username)) return { notFound: true, status: "", games: [] };
+  const profile = await chessApi(encodeURIComponent(username));
+  if (!profile) return { notFound: true, status: "", games: [] };
+  const status = typeof profile.status === "string" ? profile.status : "";
+  const archives = await chessApi(`${encodeURIComponent(username)}/games/archives`);
+  const urls = (Array.isArray(archives?.archives) ? archives.archives : [])
+    .filter((url) => typeof url === "string" && url.startsWith(`https://api.chess.com/pub/player/${username}/games/`))
+    .slice(-RISK_MAX_ARCHIVES)
+    .reverse();
+
+  const games = [];
+  for (const url of urls) {
+    if (games.length >= RISK_GAME_COUNT) break;
+    const response = await fetch(url, { credentials: "omit", headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`Chess.com API ${response.status}`);
+    const month = await response.json();
+    const monthGames = (Array.isArray(month.games) ? month.games : []).filter((game) => game?.rules === "chess").reverse();
+    for (const game of monthGames) {
+      games.push({
+        timeClass: game.time_class,
+        timeControl: game.time_control,
+        rated: Boolean(game.rated),
+        white: { username: game.white?.username, rating: game.white?.rating, result: game.white?.result },
+        black: { username: game.black?.username, rating: game.black?.rating, result: game.black?.result },
+        accuracies: game.accuracies || null,
+        pgn: typeof game.pgn === "string" ? game.pgn : ""
+      });
+      if (games.length >= RISK_GAME_COUNT) break;
+    }
+  }
+  return { notFound: false, status, games };
 }
 
 async function importToLichess(pgn) {

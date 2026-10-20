@@ -25,6 +25,7 @@ const EXTRAS_DEFAULTS = {
   fullHeightBoard: false,
   hideClutter: false,
   friendsScore: false,
+  riskFactor: false,
   sessionMode: false,
   rankUpSound: false
 };
@@ -537,6 +538,14 @@ const TEMPLATE = `
               <div class="feature-copy"><h3>Lifetime score</h3><p>Shows your overall record against your opponent. Bot scores are stored locally.</p></div>
               ${switchHtml('data-extra="lifetimeScore"', "Lifetime Score")}
             </div>
+          </article>
+          <article class="card">
+            <div class="feature-head">
+              <span class="feature-icon">${icon(ICONS.detect)}</span>
+              <div class="feature-copy"><h3>Risk factor</h3><p>Checks your opponent's last 15 games for suspicious patterns and shows a 0–100% risk after their flag and flair. A heuristic, not proof.</p></div>
+              ${switchHtml('data-extra="riskFactor"', "Risk factor")}
+            </div>
+            <div class="feature-foot"><span class="summary">0–15% <strong>green</strong> · 16–70% <strong>yellow</strong> · 71–100% <strong>red</strong></span></div>
           </article>
         </div>
       </section>
