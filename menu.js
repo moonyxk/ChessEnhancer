@@ -901,15 +901,12 @@ limitForm.addEventListener("submit", async (event) => {
   const button = limitForm.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    const today = localDateKey();
-    const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
-    const { gamesToday } = normalizeLimit(saved);
     await chrome.storage.local.set({
       dailyGameLimit: normalizedLimit,
-      dailyGameLimitEnabled: enabled,
-      dailyGameDate: today,
-      dailyGamesToday: gamesToday
+      dailyGameLimitEnabled: enabled
     });
+    const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
+    const { gamesToday } = normalizeLimit(saved);
     renderLimit({ enabled, limit: normalizedLimit, gamesToday });
     notify(enabled ? "Limit saved and applied." : "Limit saved (game limit is disabled).");
   } catch (error) {

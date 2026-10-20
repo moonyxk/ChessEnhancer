@@ -154,7 +154,18 @@ async function loadDailyGameState() {
   return dailyGameState;
 }
 
+function isDailyLimitReached() {
+  return Boolean(dailyGameState?.enabled && dailyGameState.date === localDateKey()
+    && dailyGameState.gamesToday >= dailyGameState.limit);
+}
+
 async function recordDailyGameStart() {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "COUNT_GAME_START" });
+    if (response?.ok) return;
+  } catch (error) {
+    // Fall back to counting locally when the service worker is unavailable.
+  }
   const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
   const today = localDateKey();
   const { limit, enabled } = normalizeDailyGameLimit(saved);
@@ -186,7 +197,7 @@ async function recordDailyGameStart() {
 
 function applyDailyGameLimit() {
   if (!dailyGameState) return;
-  const reached = dailyGameState.enabled && dailyGameState.gamesToday >= dailyGameState.limit;
+  const reached = isDailyLimitReached();
   const buttons = new Set(document.querySelectorAll(DAILY_GAME_BUTTON_SELECTOR));
   for (const button of buttons) {
     if (reached) {
@@ -236,7 +247,7 @@ function blockDailyGameStart(event) {
   const startElement = event.target.closest(DAILY_GAME_START_SELECTOR);
   if (!startElement) return;
 
-  if (dailyGameState?.enabled && dailyGameState.gamesToday >= dailyGameState.limit) {
+  if (isDailyLimitReached()) {
     event.preventDefault();
     event.stopImmediatePropagation();
     applyDailyGameLimit();
@@ -248,6 +259,8 @@ function blockDailyGameStart(event) {
 
 function countDailyGameStart() {
   if (dailyGameState) {
+    const today = localDateKey();
+    if (dailyGameState.date !== today) dailyGameState = { ...dailyGameState, date: today, gamesToday: 0 };
     dailyGameState.gamesToday += 1;
     applyDailyGameLimit();
   }

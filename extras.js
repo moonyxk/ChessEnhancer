@@ -267,7 +267,7 @@
     const ended = previous.hasGame && next.hasGame && !previous.isGameOver && next.isGameOver
       && previous.white === next.white && previous.black === next.black;
     if (ended && isMyLiveView(next)) onGameEnded(next);
-    if (!previous.hasGame || previous.isGameOver !== next.isGameOver || previous.white !== next.white) onGameStarted(next);
+    if (!previous.hasGame || previous.isGameOver !== next.isGameOver || previous.white !== next.white || previous.black !== next.black) onGameStarted(next);
     tick();
   }
 

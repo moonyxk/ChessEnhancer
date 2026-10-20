@@ -40,6 +40,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
     return true;
   }
+  if (message?.type === "COUNT_GAME_START") {
+    if (!CHESS_URL.test(sender.url || "")) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    dailyCountQueue = dailyCountQueue
+      .then(recordDailyGameStart)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message?.type === "OPEN_RANK_UP_PREVIEW") {
     chrome.tabs.create({ url: chrome.runtime.getURL("rank-up-preview.html") })
       .then(() => sendResponse({ ok: true }))
@@ -57,6 +68,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   return false;
 });
+
+// Daily game counting runs here so starts from several tabs are serialized.
+let dailyCountQueue = Promise.resolve();
+
+function localDateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+async function recordDailyGameStart() {
+  const saved = await chrome.storage.local.get(["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"]);
+  const today = localDateKey();
+  const disabledByZero = saved.dailyGameLimit === 0;
+  const limit = Number.isInteger(saved.dailyGameLimit) && saved.dailyGameLimit >= 1 ? saved.dailyGameLimit : disabledByZero ? 1 : 3;
+  const enabled = !disabledByZero && saved.dailyGameLimitEnabled !== false;
+  const stored = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday) ? Math.max(0, saved.dailyGamesToday) : 0;
+  if (enabled && stored >= limit) return;
+  await chrome.storage.local.set({
+    dailyGameLimit: limit,
+    ...(disabledByZero ? { dailyGameLimitEnabled: false } : {}),
+    dailyGameDate: today,
+    dailyGamesToday: stored + 1
+  });
+}
 
 async function importToLichess(pgn) {
   const body = new FormData();
