@@ -5,6 +5,7 @@ window.__chessEnhancerLoaded = true;
 const STYLE_ID = "chess-enhancer-style";
 const ADDED_FLAIR_CLASS = "ce-added-flair";
 const FLAIR_CATALOG_KEY = "flairCatalog";
+const LEGACY_PLAYER_SETTING_KEYS = ["playerOne", "playerTwo"];
 const TITLE_TOOLTIP_ID = "ce-title-tooltip";
 const TITLE_NAMES = {
   GM: "Grandmaster",
@@ -21,9 +22,10 @@ const TITLE_NAMES = {
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 const PLAYER_ROW_SELECTOR = ".player-row-component, .player-component";
 const GAME_PLAYER_COMPONENT_SELECTOR = ".player-component";
+const GAME_BOARD_SELECTOR = "wc-chess-board, #board-single, #board";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
 const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-'], .rating-score-rating";
-const STORAGE_KEYS = ["playerOne", "playerTwo", "zen", "tier"];
+const STORAGE_KEYS = ["zen", "tier"];
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_GAME_LIMIT_DEFAULT = 3;
 const DAILY_GAME_BUTTON_SELECTOR = [
@@ -357,6 +359,13 @@ function normalizeUsername(username) {
   return (username || "").trim().replace(/^@/, "").toLocaleLowerCase();
 }
 
+function isPlayerCustomizationPage() {
+  const pathname = location.pathname;
+  if (/^\/(?:member|stats|club|clubs|group|groups|settings)(?:\/|$)/i.test(pathname)) return false;
+  if (/^\/(?:game|analysis)(?:\/|$)/i.test(pathname)) return true;
+  return /^\/play(?:\/|$)/i.test(pathname) && document.querySelector(GAME_BOARD_SELECTOR) !== null;
+}
+
 function playerRows() {
   return [...document.querySelectorAll(PLAYER_ROW_SELECTOR)].filter((row) => {
     if (!row.matches(GAME_PLAYER_COMPONENT_SELECTOR)) return true;
@@ -383,6 +392,7 @@ function getOriginalUsername(element) {
 }
 
 function getVisiblePlayers() {
+  if (!isPlayerCustomizationPage()) return [];
   return playerRows()
     .map((row) => {
       const usernameElement = getRowUsernameElement(row);
@@ -1124,9 +1134,24 @@ function updateFlair(row, usernameElement, settingsForPlayer) {
 }
 
 function findCustomPlayer(originalName) {
+  if (!isPlayerCustomizationPage()) return null;
   const normalized = normalizeUsername(originalName);
   if (!normalized) return null;
   return [settings.playerOne, settings.playerTwo].find((player) => normalizeUsername(player?.username) === normalized) || null;
+}
+
+function clearPlayerSettingsOutsideGame() {
+  if (isPlayerCustomizationPage()) return;
+  settings.playerOne = {};
+  settings.playerTwo = {};
+}
+
+function getPlayerSettings() {
+  clearPlayerSettingsOutsideGame();
+  return {
+    playerOne: { ...settings.playerOne, ...(Array.isArray(settings.playerOne.flairs) ? { flairs: [...settings.playerOne.flairs] } : {}) },
+    playerTwo: { ...settings.playerTwo, ...(Array.isArray(settings.playerTwo.flairs) ? { flairs: [...settings.playerTwo.flairs] } : {}) }
+  };
 }
 
 function applyRow(row, rows, zen, tierEnabled) {
@@ -1172,6 +1197,7 @@ function applyRow(row, rows, zen, tierEnabled) {
 }
 
 function applySettings() {
+  clearPlayerSettingsOutsideGame();
   addStyles();
   const zen = settings.zen?.enabled ? settings.zen : {};
   const tierEnabled = Boolean(settings.tier?.enabled);
@@ -1186,7 +1212,7 @@ function applySettings() {
   const rows = playerRows();
   trackRankUp(rows, zen);
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
-  applyProfileUsers();
+  restoreProfileUsers();
   applyTierPages(tierEnabled);
   applyDailyGameLimit();
   // Our own DOM edits are idempotent; drop their records so they do not trigger another pass.
@@ -1195,6 +1221,7 @@ function applySettings() {
 
 // Light pass for changes that only touched known player rows (for example a live rating update).
 function applyDirtyRows(dirtyRows) {
+  clearPlayerSettingsOutsideGame();
   const zen = settings.zen?.enabled ? settings.zen : {};
   const tierEnabled = Boolean(settings.tier?.enabled);
   const rows = playerRows();
@@ -1207,28 +1234,19 @@ function applyDirtyRows(dirtyRows) {
   domObserver?.takeRecords();
 }
 
-function applyProfileUsers() {
+function restoreProfileUsers() {
   for (const usernameElement of document.querySelectorAll(USERNAME_SELECTOR)) {
     if (usernameElement.closest(PLAYER_ROW_SELECTOR)) continue;
+    if (usernameElement.dataset.ceDisplayedName === undefined) continue;
     const originalName = getOriginalUsername(usernameElement);
     if (!originalName) continue;
 
-    const customPlayer = findCustomPlayer(originalName);
-    if (!customPlayer && usernameElement.dataset.ceDisplayedName === undefined) continue;
     const userBlock = usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement;
-    if (customPlayer) {
-      userBlock?.classList.toggle("ce-player-hide-title", customPlayer.showTitle === false);
-      updateName(usernameElement, customPlayer);
-      updateTitle(usernameElement, customPlayer);
-      updateCountryFlag(usernameElement, customPlayer);
-      updateFlair(userBlock, usernameElement, customPlayer);
-    } else {
-      userBlock?.classList.remove("ce-player-hide-title");
-      updateName(usernameElement, {});
-      updateTitle(usernameElement, {});
-      updateCountryFlag(usernameElement, {});
-      updateFlair(userBlock, usernameElement, {});
-    }
+    userBlock?.classList.remove("ce-player-hide-title");
+    updateName(usernameElement, {});
+    updateTitle(usernameElement, {});
+    updateCountryFlag(usernameElement, {});
+    updateFlair(userBlock, usernameElement, {});
   }
 }
 
@@ -1293,6 +1311,7 @@ function rowFlairs(row) {
 }
 
 function getPageData() {
+  if (!isPlayerCustomizationPage()) return [];
   return playerRows()
     .map((row) => {
       const usernameElement = getRowUsernameElement(row);
@@ -1345,33 +1364,13 @@ function scheduleFlairCatalogCapture() {
   }, 500);
 }
 
-// applySettings restores names; this function resets only the old player's other fields.
-function clearOldPlayer(oldPlayer) {
-  const targetUsername = normalizeUsername(oldPlayer?.username);
-  if (!targetUsername) return;
-
-  for (const usernameElement of document.querySelectorAll(USERNAME_SELECTOR)) {
-    if (!usernameElement || normalizeUsername(getOriginalUsername(usernameElement)) !== targetUsername) continue;
-
-    updateTitle(usernameElement, {});
-    usernameElement.closest(".cc-user-block-component")?.classList.remove("ce-player-hide-title");
-    updateCountryFlag(usernameElement, {});
-    const row = usernameElement.closest(PLAYER_ROW_SELECTOR);
-    if (row) {
-      row.classList.remove("ce-player-hide-title");
-      updateRating(row, usernameElement, {});
-      updateFlair(row, usernameElement, {});
-    } else {
-      updateFlair(usernameElement.closest(".cc-user-block-component") || usernameElement.parentElement, usernameElement, {});
-    }
-  }
-}
-
 function loadSettings() {
-  return chrome.storage.local.get([...STORAGE_KEYS, FLAIR_CATALOG_KEY]).then((savedSettings) => {
-    // ZEN defaults to off when unset so the menu and page use the same default.
-    settings = { playerOne: {}, playerTwo: {}, zen: { enabled: false }, tier: {}, flairCatalog: [], ...savedSettings };
-  });
+  return chrome.storage.local.remove(LEGACY_PLAYER_SETTING_KEYS)
+    .then(() => chrome.storage.local.get([...STORAGE_KEYS, FLAIR_CATALOG_KEY]))
+    .then((savedSettings) => {
+      // ZEN defaults to off when unset so the menu and page use the same default.
+      settings = { ...settings, zen: { enabled: false }, tier: {}, flairCatalog: [], ...savedSettings };
+    });
 }
 
 loadSettings()
@@ -1418,11 +1417,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (!changes[key]) continue;
     settingsChanged = true;
 
-    const previous = settings[key] || {};
     const next = changes[key].newValue || {};
-    if (key === "playerOne" || key === "playerTwo") {
-      if (normalizeUsername(previous.username) !== normalizeUsername(next.username)) clearOldPlayer(previous);
-    }
     settings[key] = next;
   }
 
@@ -1476,6 +1471,7 @@ function nodeAffectsPage(node) {
 }
 
 function handleDomChanges(records) {
+  clearPlayerSettingsOutsideGame();
   scheduleFlairCatalogCapture();
   const dirtyRows = new Set();
   for (const record of records) {
@@ -1523,6 +1519,19 @@ window.__chessEnhancerApi = {
     return () => domSubscribers.delete(callback);
   },
   getPageData,
+  isPlayerCustomizationPage,
+  getPlayerSettings,
+  setPlayerSettings: (players) => {
+    if (!isPlayerCustomizationPage()) return false;
+    if (!Array.isArray(players) || players.length !== 2
+      || players.some((player) => !player || typeof player !== "object")) {
+      throw new TypeError("Player settings must contain exactly two player objects.");
+    }
+    settings.playerOne = { ...players[0] };
+    settings.playerTwo = { ...players[1] };
+    scheduleApply();
+    return true;
+  },
   isGameStartElement: (element) => element instanceof Element && element.matches(DAILY_GAME_START_SELECTOR),
   countGameStart: countDailyGameStart
 };

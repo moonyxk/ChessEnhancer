@@ -80,6 +80,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove(["playerOne", "playerTwo"])
+    .catch((error) => console.error("ChessEnhancer: Could not clear legacy player settings.", error));
+});
 updateBadge();
 
 // Rank-up rendering and Lichess import.

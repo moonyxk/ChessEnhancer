@@ -7,7 +7,7 @@ const SIDEBAR_ITEM_ID = "ce-sidebar-item";
 const SIDEBAR_MOUNT_SELECTOR = "#favorited-tabs, .sidebar-pinned-tabs-wrapper";
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_LIMIT_DEFAULT = 3;
-const DEFAULT_NOTE = "Only visible to you · stored locally in this browser";
+const DEFAULT_NOTE = "Local view only · player changes are temporary";
 const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
   lichessReview: false,
@@ -401,6 +401,7 @@ details.more p { margin-top: 6px; }
 .btn.secondary { border-color: #55524d; background: var(--surface); }
 .btn.secondary:hover:not(:disabled) { background: var(--surface-2); }
 .btn.block { width: 100%; }
+.player-settings { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 .actions {
   position: sticky;
@@ -581,14 +582,16 @@ const TEMPLATE = `
       </section>
 
       <section class="panel has-actions" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names" hidden>
-        <p class="lead">Players are detected automatically. Customize how they appear in your view: name, title, and rating.</p>
-        <button class="btn secondary block" id="detect" type="button">${icon(ICONS.detect, 16)}Detect players in this game</button>
-        <p class="hint" id="names-hint" role="status" aria-live="polite"></p>
-        <form id="names-form" class="stack" style="margin-top: 14px" novalidate>
-          ${playerCard("one", 1, "e.g. Hikaru")}
-          ${playerCard("two", 2, "e.g. MagnusCarlsen")}
-          <div class="actions"><button class="btn primary block" type="submit">Save changes</button></div>
-        </form>
+        <p class="lead">Customize how players appear on the current game or analysis board. Changes are temporary and are not saved.</p>
+        <fieldset class="player-settings" id="player-settings-fields">
+          <button class="btn secondary block" id="detect" type="button">${icon(ICONS.detect, 16)}Detect players on this page</button>
+          <p class="hint" id="names-hint" role="status" aria-live="polite"></p>
+          <form id="names-form" class="stack" style="margin-top: 14px" novalidate>
+            ${playerCard("one", 1, "e.g. Hikaru")}
+            ${playerCard("two", 2, "e.g. MagnusCarlsen")}
+            <div class="actions"><button class="btn primary block" type="submit">Apply temporarily</button></div>
+          </form>
+        </fieldset>
       </section>
 
       <section class="panel" id="panel-zen" role="tabpanel" aria-labelledby="tab-zen" data-panel="zen" hidden>
@@ -720,6 +723,7 @@ const rootEl = $(".root");
 const drawer = $("#drawer");
 const fab = $("#fab");
 const statusEl = $("#status");
+const playerSettingsFields = $("#player-settings-fields");
 const namesForm = $("#names-form");
 const namesHint = $("#names-hint");
 const detectButton = $("#detect");
@@ -736,6 +740,7 @@ let isOpen = false;
 let noticeTimer;
 let zenTimer;
 let namesDirty = false;
+let playerSettingsAvailable;
 let detecting = false;
 let limitState = { enabled: true, limit: DAILY_LIMIT_DEFAULT, gamesToday: 0 };
 
@@ -758,6 +763,7 @@ function notify(message, isError = false) {
 }
 
 function selectTab(name, focus = false) {
+  if (name === "names") syncPlayerSettingsAvailability();
   for (const tab of $$("[data-tab]")) {
     const selected = tab.dataset.tab === name;
     tab.setAttribute("aria-selected", String(selected));
@@ -1104,6 +1110,26 @@ function setHint(message, isError = false) {
   namesHint.dataset.tone = isError ? "error" : "idle";
 }
 
+function syncPlayerSettingsAvailability() {
+  const available = window.__chessEnhancerApi?.isPlayerCustomizationPage?.() === true;
+  if (available === playerSettingsAvailable) return available;
+
+  playerSettingsAvailable = available;
+  playerSettingsFields.disabled = !available;
+  namesDirty = false;
+  if (available) {
+    const current = window.__chessEnhancerApi?.getPlayerSettings?.() ?? {};
+    populatePlayer("one", current.playerOne);
+    populatePlayer("two", current.playerTwo);
+    setHint("Player changes apply only to this game or analysis and are not saved.");
+  } else {
+    populatePlayer("one");
+    populatePlayer("two");
+    setHint("Player settings are available only on game and analysis boards. Changes are temporary and are not saved.");
+  }
+  return available;
+}
+
 function readPlayer(prefix) {
   const titlePreset = namesForm.elements.namedItem(`${prefix}-titlePreset`).value;
   const player = {
@@ -1173,7 +1199,7 @@ function renderFlairEditor(prefix, selectedFlairs = []) {
     hint.textContent = "Open Settings > Profile in your Chess.com account to load the flair catalog.";
     return;
   }
-  hint.textContent = `${catalog.length} flairs found in the account picker. Your selection is saved locally for this player.`;
+  hint.textContent = `${catalog.length} flairs found in the account picker. Your selection applies only to this game or analysis.`;
   for (const flair of catalog) {
     const label = document.createElement("label");
     label.className = "flair-option";
@@ -1239,6 +1265,7 @@ function applyDetectedUsername(prefix, detectedUsername) {
 }
 
 async function detectPlayers() {
+  if (!syncPlayerSettingsAvailability()) return;
   if (detecting) return;
   detecting = true;
   detectButton.disabled = true;
@@ -1265,20 +1292,25 @@ async function detectPlayers() {
       await chrome.storage.local.set({ flairCatalog: cachedFlairCatalog });
     }
     setHint(players.length
-      ? `${players.length} player${players.length === 1 ? "" : "s"} detected. Customize their display and save.`
-      : "No players found. Open a game in progress or a completed game.");
+      ? `${players.length} player${players.length === 1 ? "" : "s"} detected. Customize their display and apply it temporarily.`
+      : "No players found. Open a game or analysis board.");
   } catch (error) {
     setHint("Could not read the page. Reload chess.com and try again.", true);
   } finally {
     detecting = false;
-    detectButton.disabled = false;
+    syncPlayerSettingsAvailability();
+    detectButton.disabled = !playerSettingsAvailable;
   }
 }
 
 detectButton.addEventListener("click", detectPlayers);
 namesForm.addEventListener("input", () => { namesDirty = true; });
-namesForm.addEventListener("submit", async (event) => {
+namesForm.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (!syncPlayerSettingsAvailability()) {
+    notify("Player settings are available only on game and analysis boards.", true);
+    return;
+  }
   const playerOne = readPlayer("one");
   const playerTwo = readPlayer("two");
   if (playerOne.username && playerOne.username.toLowerCase() === playerTwo.username.toLowerCase()) {
@@ -1289,11 +1321,16 @@ namesForm.addEventListener("submit", async (event) => {
   const button = namesForm.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    await chrome.storage.local.set({ playerOne, playerTwo });
+    const applied = window.__chessEnhancerApi?.setPlayerSettings?.([playerOne, playerTwo]);
+    if (applied !== true) {
+      notify("Could not apply player settings on this page.", true);
+      return;
+    }
     namesDirty = false;
-    notify("Player display settings saved and applied.");
+    notify("Player settings applied for this game or analysis only; nothing was saved.");
   } catch (error) {
-    notify("Save failed. Please try again.", true);
+    console.error("ChessEnhancer: Could not apply player settings.", error);
+    notify("Could not apply player settings. Please try again.", true);
   } finally {
     button.disabled = false;
   }
@@ -1351,7 +1388,7 @@ for (const select of lookSelects) {
 /* ---------- Loading and synchronization ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
-  const saved = await chrome.storage.local.get(["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS]);
+  const saved = await chrome.storage.local.get(["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS]);
   renderExtras(saved.extras);
   renderLook(saved.look);
   zenPresets = sanitizeZenPresets(saved.zenPresets);
@@ -1359,9 +1396,11 @@ async function loadAll({ includeNames = true } = {}) {
   renderRankHistory(saved.rankHistory);
   cachedFlairCatalog = Array.isArray(saved.flairCatalog) ? saved.flairCatalog : [];
   if (includeNames && !namesDirty) {
-    populatePlayer("one", saved.playerOne);
-    populatePlayer("two", saved.playerTwo);
+    const current = window.__chessEnhancerApi?.getPlayerSettings?.() ?? {};
+    populatePlayer("one", current.playerOne);
+    populatePlayer("two", current.playerTwo);
   }
+  syncPlayerSettingsAvailability();
   // Do not overwrite while a save is pending or the ZEN form is being edited.
   if (!zenTimer && !zenForm.contains(shadow.activeElement)) populateZen({ ...ZEN_DEFAULTS, ...saved.zen });
   quickTier.checked = Boolean(saved.tier?.enabled);
@@ -1373,7 +1412,7 @@ async function loadAll({ includeNames = true } = {}) {
 let reloadTimer;
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const relevant = ["playerOne", "playerTwo", "zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS];
+  const relevant = ["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS];
   if (!relevant.some((key) => changes[key])) return;
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {
@@ -1466,6 +1505,7 @@ function sidebarMayHaveChanged(records) {
 }
 const onPageChange = (records) => {
   if (sidebarMayHaveChanged(records)) scheduleSync();
+  syncPlayerSettingsAvailability();
 };
 if (window.__chessEnhancerApi?.onDomChange) {
   window.__chessEnhancerApi.onDomChange(onPageChange);
@@ -1483,5 +1523,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 selectTab("overview");
 drawer.inert = true;
 syncLauncher();
+syncPlayerSettingsAvailability();
 loadAll().catch(() => notify("Could not load settings.", true));
 })();
