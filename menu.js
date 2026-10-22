@@ -534,8 +534,8 @@ const SNAP_MODE_OPTIONS = [
   ["legal", "Piece legal moves only"]
 ];
 const LOOK_COLOR_FIELDS = [
-  ["arrowColor", "Default arrow color", "#ffaa00", { lichess: "#15781b" }],
-  ["highlightColor", "Default square highlight", "#eb6150", { lichess: "#15781b" }]
+  ["arrowColor", "Default arrow color", "#ffaa00", { lichess: "#15781b" }, "arrowStyle"],
+  ["highlightColor", "Default square highlight", "#eb6150", { lichess: "#15781b" }, "squareStyle"]
 ];
 const LOOK_COLOR_PRESETS = [
   ["chesscom", "Chess.com", { arrowColor: "#ffaa00", highlightColor: "#eb6150" }],
@@ -543,8 +543,9 @@ const LOOK_COLOR_PRESETS = [
 ];
 const COLOR_PRESET_LIMIT = 8;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const markingStyleSelect = () => `<label class="field"><span>Arrow &amp; square design</span><select data-look="markingStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
-const moveHighlightStyleSelect = () => `<label class="field"><span>Move &amp; premove style</span><select data-look="moveHighlightStyle">${MOVE_HIGHLIGHT_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+const arrowStyleSelect = () => `<label class="field"><span>Arrow design</span><select data-look="arrowStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+const squareStyleSelect = () => `<label class="field"><span>Square marking design</span><select data-look="squareStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+const moveHighlightStyleSelect = () => `<label class="field" style="margin-top: 10px"><span>Move &amp; premove style</span><select data-look="moveHighlightStyle">${MOVE_HIGHLIGHT_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const soundPackSelect = () => `<label class="field" style="margin-top: 10px"><span>Sound pack</span><select data-look="soundPack">${SOUND_PACK_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const snapModeSelect = () => `<label class="field" id="snap-mode-row" style="margin: 4px 0 8px 14px" hidden><span>Snap mode</span><select data-look="snapMode">${SNAP_MODE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const lookColorField = (key, label, fallback) => `<div class="field"><span>${label}</span><div class="color-control"><input type="color" data-look-color="${key}" data-default-color="${fallback}" value="${fallback}" aria-label="${label}"><button class="btn secondary" type="button" data-look-color-reset="${key}" aria-label="Reset ${label.toLowerCase()} to default" disabled>Reset</button></div></div>`;
@@ -714,8 +715,8 @@ const TEMPLATE = `
         <div class="stack">
           <section class="card">
             <h3 class="card-title">Look</h3>
-            <div class="fields">${markingStyleSelect()}${moveHighlightStyleSelect()}</div>
-            ${soundPackSelect()}
+            <div class="fields">${arrowStyleSelect()}${squareStyleSelect()}</div>
+            <div class="fields">${moveHighlightStyleSelect()}${soundPackSelect()}</div>
             <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
             ${lookColorPresetsField()}
             ${extraRow("liveArrows", "Live arrows while drawing", "Previews arrows and square markings live while holding right-click.")}
@@ -1475,14 +1476,20 @@ function sanitizeColorPresets(value) {
     });
 }
 
+function getLookStyleForKey(look, styleKey) {
+  if (!look || typeof look !== "object") return "";
+  if (typeof look[styleKey] === "string") return look[styleKey];
+  return typeof look.markingStyle === "string" ? look.markingStyle : "";
+}
+
 function getEffectiveLookColors(look = currentLookState) {
-  const style = look?.markingStyle || "";
   const effectiveColors = {};
   for (const input of lookColorInputs) {
     const key = input.dataset.lookColor;
     const raw = look?.[key];
     const hasCustom = typeof raw === "string" && HEX_COLOR.test(raw);
     const fieldDef = LOOK_COLOR_FIELDS.find(([fieldKey]) => fieldKey === key);
+    const style = getLookStyleForKey(look, fieldDef?.[4]);
     const fallback = (fieldDef?.[3]?.[style] || input.dataset.defaultColor).toLowerCase();
     effectiveColors[key] = hasCustom ? raw.toLowerCase() : fallback;
   }
@@ -1532,17 +1539,19 @@ function renderLook(look) {
   for (const select of lookSelects) {
     const key = select.dataset.look;
     const fallback = key === "snapMode" ? "lichess" : "";
-    const value = currentLookState[key];
+    const value = (key === "arrowStyle" || key === "squareStyle")
+      ? getLookStyleForKey(currentLookState, key)
+      : currentLookState[key];
     select.value = typeof value === "string" && value ? value : fallback;
     if (select.value !== (value || fallback)) select.value = fallback;
   }
-  const style = currentLookState.markingStyle || "";
   const effectiveColors = {};
   for (const input of lookColorInputs) {
     const key = input.dataset.lookColor;
     const raw = currentLookState[key];
     const hasCustom = typeof raw === "string" && HEX_COLOR.test(raw);
     const fieldDef = LOOK_COLOR_FIELDS.find(([fieldKey]) => fieldKey === key);
+    const style = getLookStyleForKey(currentLookState, fieldDef?.[4]);
     const fallback = (fieldDef?.[3]?.[style] || input.dataset.defaultColor).toLowerCase();
     const effective = hasCustom ? raw.toLowerCase() : fallback;
     effectiveColors[key] = effective;
@@ -1558,6 +1567,12 @@ for (const select of lookSelects) {
     try {
       const saved = await chrome.storage.local.get("look");
       const nextLook = { ...saved.look, [select.dataset.look]: select.value };
+      if (Object.prototype.hasOwnProperty.call(nextLook, "markingStyle")) {
+        const legacy = nextLook.markingStyle === "lichess" ? "lichess" : "";
+        if (typeof nextLook.arrowStyle !== "string") nextLook.arrowStyle = legacy;
+        if (typeof nextLook.squareStyle !== "string") nextLook.squareStyle = legacy;
+        delete nextLook.markingStyle;
+      }
       await chrome.storage.local.set({ look: nextLook });
       renderLook(nextLook);
       notify("Look updated.");
@@ -1626,11 +1641,13 @@ colorPresetList.addEventListener("click", async (event) => {
   try {
     const saved = await chrome.storage.local.get("look");
     const nextLook = { ...saved.look };
-    const style = nextLook.markingStyle || "";
-    if ((id === "chesscom" && !style) || (id === "lichess" && style === "lichess")) {
-      for (const [fieldKey] of LOOK_COLOR_FIELDS) delete nextLook[fieldKey];
-    } else {
-      Object.assign(nextLook, colors);
+    for (const [fieldKey, , , , styleKey] of LOOK_COLOR_FIELDS) {
+      const style = getLookStyleForKey(nextLook, styleKey);
+      if ((id === "chesscom" && !style) || (id === "lichess" && style === "lichess")) {
+        delete nextLook[fieldKey];
+      } else {
+        nextLook[fieldKey] = colors[fieldKey];
+      }
     }
     await chrome.storage.local.set({ look: nextLook });
     renderLook(nextLook);
@@ -1715,8 +1732,10 @@ function normalizeZenForBackup(value) {
 function normalizeLookForBackup(value) {
   const source = isRecord(value) ? value : {};
   const optionValue = (options, candidate, fallback) => options.some(([option]) => option === candidate) ? candidate : fallback;
+  const legacyStyle = optionValue(MARKING_STYLE_OPTIONS, source.markingStyle, "");
   const look = {
-    markingStyle: optionValue(MARKING_STYLE_OPTIONS, source.markingStyle, ""),
+    arrowStyle: optionValue(MARKING_STYLE_OPTIONS, source.arrowStyle, legacyStyle),
+    squareStyle: optionValue(MARKING_STYLE_OPTIONS, source.squareStyle, legacyStyle),
     moveHighlightStyle: optionValue(MOVE_HIGHLIGHT_STYLE_OPTIONS, source.moveHighlightStyle, ""),
     soundPack: optionValue(SOUND_PACK_OPTIONS, source.soundPack, ""),
     snapMode: optionValue(SNAP_MODE_OPTIONS, source.snapMode, "lichess")
@@ -1835,13 +1854,18 @@ function validateColorPresets(value) {
 
 function validateLookBackup(value) {
   const colorKeys = LOOK_COLOR_FIELDS.map(([key]) => key);
-  assertValidBackup(hasExactKeys(value, ["markingStyle", "moveHighlightStyle", "soundPack", "snapMode", ...colorKeys])
-    && MARKING_STYLE_OPTIONS.some(([option]) => option === value.markingStyle)
+  const hasSplitStyles = hasExactKeys(value, ["arrowStyle", "squareStyle", "moveHighlightStyle", "soundPack", "snapMode", ...colorKeys])
+    && MARKING_STYLE_OPTIONS.some(([option]) => option === value.arrowStyle)
+    && MARKING_STYLE_OPTIONS.some(([option]) => option === value.squareStyle);
+  const hasLegacyStyle = hasExactKeys(value, ["markingStyle", "moveHighlightStyle", "soundPack", "snapMode", ...colorKeys])
+    && MARKING_STYLE_OPTIONS.some(([option]) => option === value.markingStyle);
+  assertValidBackup((hasSplitStyles || hasLegacyStyle)
     && MOVE_HIGHLIGHT_STYLE_OPTIONS.some(([option]) => option === value.moveHighlightStyle)
     && SOUND_PACK_OPTIONS.some(([option]) => option === value.soundPack)
     && SNAP_MODE_OPTIONS.some(([option]) => option === value.snapMode));
   const look = {
-    markingStyle: value.markingStyle,
+    arrowStyle: hasSplitStyles ? value.arrowStyle : value.markingStyle,
+    squareStyle: hasSplitStyles ? value.squareStyle : value.markingStyle,
     moveHighlightStyle: value.moveHighlightStyle,
     soundPack: value.soundPack,
     snapMode: value.snapMode
