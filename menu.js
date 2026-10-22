@@ -489,8 +489,6 @@ details.more p { margin-top: 6px; }
 const switchHtml = (attrs, label) => `<span class="switch"><input type="checkbox" role="switch" ${attrs} aria-label="${label}"><span class="track" aria-hidden="true"></span></span>`;
 const segHtml = (name, label) => `<div class="seg" role="radiogroup" aria-label="${label}">${SCOPE_OPTIONS.map(([value, text]) => `<label><input type="radio" name="${name}" value="${value}"><span>${text}</span></label>`).join("")}</div>`;
 const scopeRow = (name, label) => `<div class="scope"><span class="scope-label">${label}</span>${segHtml(name, label)}</div>`;
-const LOOK_CATALOG = window.__chessEnhancerLookCatalog || {};
-const LOOK_FIELDS = [["theme", "Theme"], ["font", "Font"], ["pieces", "Pieces"], ["board", "Board"]];
 const MARKING_STYLE_OPTIONS = [
   ["", "Chess.com"],
   ["lichess", "Lichess.org"]
@@ -524,8 +522,6 @@ const LOOK_COLOR_PRESETS = [
 ];
 const COLOR_PRESET_LIMIT = 8;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const lookLabel = (id) => id.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
-const lookSelect = (kind, label) => `<label class="field"><span>${label}</span><select data-look="${kind}"><option value="">Chess.com default</option>${(LOOK_CATALOG[kind] || []).map((id) => `<option value="${id}">${lookLabel(id)}</option>`).join("")}</select></label>`;
 const markingStyleSelect = () => `<label class="field"><span>Arrow &amp; square design</span><select data-look="markingStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const moveHighlightStyleSelect = () => `<label class="field"><span>Move &amp; premove style</span><select data-look="moveHighlightStyle">${MOVE_HIGHLIGHT_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const soundPackSelect = () => `<label class="field" style="margin-top: 10px"><span>Sound pack</span><select data-look="soundPack">${SOUND_PACK_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
@@ -688,7 +684,6 @@ const TEMPLATE = `
         <div class="stack">
           <section class="card">
             <h3 class="card-title">Look</h3>
-            <div class="fields">${LOOK_FIELDS.map(([kind, label]) => lookSelect(kind, label)).join("")}</div>
             <div class="fields">${markingStyleSelect()}${moveHighlightStyleSelect()}</div>
             ${soundPackSelect()}
             <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
@@ -697,7 +692,7 @@ const TEMPLATE = `
             ${extraRow("snapArrows", "Snap arrows to valid moves", "Snaps right-click arrows to valid target squares while drawing.")}
             ${snapModeSelect()}
             ${extraRow("arrowNumbers", "Numbered arrows", "Shows the drawing order (1, 2, 3…) on board arrows.")}
-            <p class="note">Bundled themes, fonts, piece sets, boards, marking &amp; move highlight designs (Chess.com or Lichess.org), Lichess sound packs, and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
+            <p class="note">Choose Chess.com or Lichess.org designs for arrows and square highlights, select a Lichess sound pack, and customize default right-click colors.</p>
           </section>
           <section class="card">
             <h3 class="card-title">Coordinates</h3>
@@ -1422,7 +1417,7 @@ for (const input of extraInputs) {
   });
 }
 
-/* ---------- Look (look-catalog.js, extras.js) ---------- */
+/* ---------- Look controls ---------- */
 
 const lookSelects = $$("[data-look]");
 const lookColorInputs = $$("[data-look-color]");
