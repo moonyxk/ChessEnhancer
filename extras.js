@@ -1320,6 +1320,14 @@
   });
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") return;
+    if (changes.sessionConfig) {
+      const config = changes.sessionConfig.newValue;
+      sessionConfig = {
+        goal: Number.isSafeInteger(config?.goal) && config.goal > 0 ? config.goal : SESSION_DEFAULT.goal,
+        unit: SESSION_UNITS.includes(config?.unit) ? config.unit : SESSION_DEFAULT.unit
+      };
+      renderSession();
+    }
     if (lifetime.isBotGame && lifetime.storageKey && changes[lifetime.storageKey]) {
       lifetime.token += 1;
       lifetime.score = normalizeLifetimeScore(changes[lifetime.storageKey].newValue);

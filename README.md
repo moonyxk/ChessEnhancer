@@ -2,6 +2,8 @@
 
 A private Chrome extension for locally customizing how two players appear on chess.com. In the **Players** section, you can temporarily change both players' display names, titles, ratings, country flags, and flairs on a game or analysis board. These per-player changes are not saved and do not affect profiles or overview pages. You can also use **ZEN mode**, replace ratings with **tiers**, see animated rank-ups, set a daily **game limit**, and display the **Lifetime score**. All changes are visible only in your browser. Everything is controlled through a **menu on chess.com**: the **Enhancer** item in the left sidebar opens a panel on the right with **Overview**, **Players**, **ZEN**, **Comfort**, and **Limit** sections. From **Overview**, you can toggle ZEN, tiers/ranks, the game limit, and Lifetime score directly. No data is written back to chess.com.
 
+The **Settings backup** at the bottom of **Overview** exports and imports saved preferences, presets, and the flair catalog as a local JSON file. Daily counts, rank history, Lifetime-score records, caches, and temporary player settings are excluded.
+
 ## Install locally
 
 1. Open `chrome://extensions` in Chrome.

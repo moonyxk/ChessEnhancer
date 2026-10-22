@@ -7,6 +7,24 @@ const SIDEBAR_ITEM_ID = "ce-sidebar-item";
 const SIDEBAR_MOUNT_SELECTOR = "#favorited-tabs, .sidebar-pinned-tabs-wrapper";
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_LIMIT_DEFAULT = 3;
+const SETTINGS_BACKUP_FORMAT = "chess-enhancer-settings";
+const SETTINGS_BACKUP_VERSION = 1;
+const SETTINGS_BACKUP_KEYS = [
+  "zen",
+  "zenPresets",
+  "tier",
+  "look",
+  "colorPresets",
+  "extras",
+  "sessionConfig",
+  "dailyGameLimit",
+  "dailyGameLimitEnabled",
+  "flairCatalog"
+];
+const SETTINGS_BACKUP_MAX_BYTES = 1024 * 1024;
+const SESSION_CONFIG_DEFAULTS = { goal: 3, unit: "games" };
+const SESSION_CONFIG_UNITS = ["games", "minutes", "losses", "wins"];
+const FLAIR_URL_PATTERN = /^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i;
 const DEFAULT_NOTE = "Local view only · player changes are temporary";
 const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
@@ -426,6 +444,9 @@ details.more p { margin-top: 6px; }
   background: var(--bg);
 }
 
+.settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.settings-actions .btn { min-width: 0; padding: 0 8px; }
+
 .counter { display: flex; align-items: baseline; gap: 8px; }
 .counter b { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
 .counter span { color: var(--muted); font-size: 13px; }
@@ -630,6 +651,15 @@ const TEMPLATE = `
           </article>
         </div>
         <p class="note">Shortcuts: <strong>Alt+Shift+E</strong> menu · <strong>Alt+Shift+Z</strong> ZEN. Change them at chrome://extensions/shortcuts. The toolbar badge shows games left today.</p>
+        <section class="card">
+          <h3 class="card-title">Settings backup</h3>
+          <p class="note" id="settings-backup-description">Export saved preferences, presets, and the flair catalog as a JSON file. Daily counts, rank history, Lifetime-score records, caches, and temporary player settings are excluded.</p>
+          <div class="settings-actions">
+            <button class="btn secondary" id="settings-export" type="button" aria-describedby="settings-backup-description">Export settings</button>
+            <button class="btn secondary" id="settings-import" type="button" aria-describedby="settings-backup-description">Import settings</button>
+          </div>
+          <input id="settings-file" type="file" accept=".json,application/json" hidden>
+        </section>
       </section>
 
       <section class="panel has-actions" id="panel-names" role="tabpanel" aria-labelledby="tab-names" data-panel="names" hidden>
@@ -789,6 +819,9 @@ const quickLimit = $("#quick-limit");
 const limitForm = $("#limit-form");
 const limitField = limitForm.elements.namedItem("limit");
 const limitSwitch = limitForm.elements.namedItem("enabled");
+const settingsExportButton = $("#settings-export");
+const settingsImportButton = $("#settings-import");
+const settingsFileInput = $("#settings-file");
 
 let isOpen = false;
 let noticeTimer;
@@ -1652,6 +1685,295 @@ async function loadAll({ includeNames = true } = {}) {
   const focusInLimit = shadow.activeElement === limitField;
   renderLimit(normalizeLimit(saved), { syncField: !focusInLimit });
 }
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasExactKeys(value, keys) {
+  if (!isRecord(value)) return false;
+  const actualKeys = Object.keys(value);
+  return actualKeys.length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
+}
+
+function assertValidBackup(condition) {
+  if (!condition) throw new Error("The settings file contains invalid or unsupported values.");
+}
+
+function normalizeZenForBackup(value) {
+  const source = isRecord(value) ? value : {};
+  const zen = {
+    enabled: Boolean(source.enabled),
+    nameOpponent: typeof source.nameOpponent === "string" ? source.nameOpponent : ZEN_DEFAULTS.nameOpponent,
+    nameOwn: typeof source.nameOwn === "string" ? source.nameOwn : ZEN_DEFAULTS.nameOwn,
+    clock: Boolean(source.clock)
+  };
+  for (const field of ZEN_SCOPE_FIELDS) zen[field] = ZEN_SCOPE_VALUES.includes(source[field]) ? source[field] : ZEN_DEFAULTS[field];
+  return zen;
+}
+
+function normalizeLookForBackup(value) {
+  const source = isRecord(value) ? value : {};
+  const optionValue = (options, candidate, fallback) => options.some(([option]) => option === candidate) ? candidate : fallback;
+  const look = {
+    markingStyle: optionValue(MARKING_STYLE_OPTIONS, source.markingStyle, ""),
+    moveHighlightStyle: optionValue(MOVE_HIGHLIGHT_STYLE_OPTIONS, source.moveHighlightStyle, ""),
+    soundPack: optionValue(SOUND_PACK_OPTIONS, source.soundPack, ""),
+    snapMode: optionValue(SNAP_MODE_OPTIONS, source.snapMode, "lichess")
+  };
+  for (const [key] of LOOK_COLOR_FIELDS) {
+    const color = source[key];
+    look[key] = typeof color === "string" && HEX_COLOR.test(color) ? color.toLowerCase() : null;
+  }
+  return look;
+}
+
+function normalizeExtrasForBackup(value) {
+  const source = isRecord(value) ? value : {};
+  return Object.fromEntries(Object.entries(EXTRAS_DEFAULTS).map(([key, fallback]) => [
+    key,
+    typeof source[key] === "boolean" ? source[key] : fallback
+  ]));
+}
+
+function normalizeSessionConfigForBackup(value) {
+  const source = isRecord(value) ? value : {};
+  return {
+    goal: Number.isSafeInteger(source.goal) && source.goal > 0 ? source.goal : SESSION_CONFIG_DEFAULTS.goal,
+    unit: SESSION_CONFIG_UNITS.includes(source.unit) ? source.unit : SESSION_CONFIG_DEFAULTS.unit
+  };
+}
+
+function normalizeFlairCatalogForBackup(value) {
+  if (!Array.isArray(value)) return [];
+  const items = new Map();
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.src !== "string" || !FLAIR_URL_PATTERN.test(item.src) || typeof item.label !== "string") continue;
+    const label = item.label.trim().slice(0, 80);
+    if (label) items.set(item.src, { src: item.src, label });
+  }
+  return [...items.values()].sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function createSettingsBackup(saved) {
+  const limit = normalizeLimit(saved);
+  return {
+    format: SETTINGS_BACKUP_FORMAT,
+    version: SETTINGS_BACKUP_VERSION,
+    settings: {
+      zen: normalizeZenForBackup(saved.zen),
+      zenPresets: sanitizeZenPresets(saved.zenPresets),
+      tier: { enabled: saved.tier?.enabled === true },
+      look: normalizeLookForBackup(saved.look),
+      colorPresets: sanitizeColorPresets(saved.colorPresets),
+      extras: normalizeExtrasForBackup(saved.extras),
+      sessionConfig: normalizeSessionConfigForBackup(saved.sessionConfig),
+      dailyGameLimit: limit.limit,
+      dailyGameLimitEnabled: limit.enabled,
+      flairCatalog: normalizeFlairCatalogForBackup(saved.flairCatalog)
+    }
+  };
+}
+
+function validateZenBackup(value, includeEnabled = true) {
+  const fields = ["nameOpponent", "nameOwn", "clock", ...ZEN_SCOPE_FIELDS];
+  const keys = includeEnabled ? ["enabled", ...fields] : fields;
+  assertValidBackup(hasExactKeys(value, keys));
+  assertValidBackup((!includeEnabled || typeof value.enabled === "boolean")
+    && typeof value.nameOpponent === "string"
+    && typeof value.nameOwn === "string"
+    && typeof value.clock === "boolean"
+    && ZEN_SCOPE_FIELDS.every((field) => ZEN_SCOPE_VALUES.includes(value[field])));
+  const zen = {
+    ...(includeEnabled ? { enabled: value.enabled } : {}),
+    nameOpponent: value.nameOpponent,
+    nameOwn: value.nameOwn,
+    clock: value.clock
+  };
+  for (const field of ZEN_SCOPE_FIELDS) zen[field] = value[field];
+  return zen;
+}
+
+function validateZenPresets(value) {
+  assertValidBackup(Array.isArray(value) && value.length <= ZEN_PRESET_LIMIT);
+  const names = new Set();
+  return value.map((preset) => {
+    assertValidBackup(hasExactKeys(preset, ["name", "zen"])
+      && typeof preset.name === "string"
+      && preset.name.trim() === preset.name
+      && preset.name.length > 0
+      && preset.name.length <= 24);
+    const normalizedName = preset.name.toLowerCase();
+    assertValidBackup(!names.has(normalizedName));
+    names.add(normalizedName);
+    return { name: preset.name, zen: validateZenBackup(preset.zen, false) };
+  });
+}
+
+function validateColorPresets(value) {
+  assertValidBackup(Array.isArray(value) && value.length <= COLOR_PRESET_LIMIT);
+  const names = new Set();
+  const colorKeys = LOOK_COLOR_FIELDS.map(([key]) => key);
+  return value.map((preset) => {
+    assertValidBackup(hasExactKeys(preset, ["name", "colors"])
+      && typeof preset.name === "string"
+      && preset.name.trim() === preset.name
+      && preset.name.length > 0
+      && preset.name.length <= 24
+      && hasExactKeys(preset.colors, colorKeys));
+    const normalizedName = preset.name.toLowerCase();
+    assertValidBackup(!names.has(normalizedName));
+    names.add(normalizedName);
+    const colors = {};
+    for (const key of colorKeys) {
+      assertValidBackup(typeof preset.colors[key] === "string" && HEX_COLOR.test(preset.colors[key]));
+      colors[key] = preset.colors[key].toLowerCase();
+    }
+    return { name: preset.name, colors };
+  });
+}
+
+function validateLookBackup(value) {
+  const colorKeys = LOOK_COLOR_FIELDS.map(([key]) => key);
+  assertValidBackup(hasExactKeys(value, ["markingStyle", "moveHighlightStyle", "soundPack", "snapMode", ...colorKeys])
+    && MARKING_STYLE_OPTIONS.some(([option]) => option === value.markingStyle)
+    && MOVE_HIGHLIGHT_STYLE_OPTIONS.some(([option]) => option === value.moveHighlightStyle)
+    && SOUND_PACK_OPTIONS.some(([option]) => option === value.soundPack)
+    && SNAP_MODE_OPTIONS.some(([option]) => option === value.snapMode));
+  const look = {
+    markingStyle: value.markingStyle,
+    moveHighlightStyle: value.moveHighlightStyle,
+    soundPack: value.soundPack,
+    snapMode: value.snapMode
+  };
+  for (const key of colorKeys) {
+    assertValidBackup(value[key] === null || (typeof value[key] === "string" && HEX_COLOR.test(value[key])));
+    if (value[key] !== null) look[key] = value[key].toLowerCase();
+  }
+  return look;
+}
+
+function validateExtrasBackup(value) {
+  const keys = Object.keys(EXTRAS_DEFAULTS);
+  assertValidBackup(hasExactKeys(value, keys) && keys.every((key) => typeof value[key] === "boolean"));
+  return Object.fromEntries(keys.map((key) => [key, value[key]]));
+}
+
+function validateTierBackup(value) {
+  assertValidBackup(hasExactKeys(value, ["enabled"]) && typeof value.enabled === "boolean");
+  return { enabled: value.enabled };
+}
+
+function validateSessionConfigBackup(value) {
+  assertValidBackup(hasExactKeys(value, ["goal", "unit"])
+    && Number.isSafeInteger(value.goal)
+    && value.goal > 0
+    && SESSION_CONFIG_UNITS.includes(value.unit));
+  return { goal: value.goal, unit: value.unit };
+}
+
+function validateFlairCatalogBackup(value) {
+  assertValidBackup(Array.isArray(value));
+  const sources = new Set();
+  return value.map((item) => {
+    assertValidBackup(hasExactKeys(item, ["src", "label"])
+      && typeof item.src === "string"
+      && FLAIR_URL_PATTERN.test(item.src)
+      && typeof item.label === "string"
+      && item.label.trim() === item.label
+      && item.label.length > 0
+      && item.label.length <= 80
+      && !sources.has(item.src));
+    sources.add(item.src);
+    return { src: item.src, label: item.label };
+  });
+}
+
+function parseSettingsBackup(text) {
+  let backup;
+  try {
+    backup = JSON.parse(text);
+  } catch {
+    throw new Error("The selected file is not valid JSON.");
+  }
+  if (!isRecord(backup) || backup.format !== SETTINGS_BACKUP_FORMAT || backup.version !== SETTINGS_BACKUP_VERSION) {
+    throw new Error("Choose a compatible ChessEnhancer settings backup.");
+  }
+  assertValidBackup(hasExactKeys(backup, ["format", "version", "settings"])
+    && hasExactKeys(backup.settings, SETTINGS_BACKUP_KEYS));
+  const source = backup.settings;
+  assertValidBackup(Number.isInteger(source.dailyGameLimit)
+    && source.dailyGameLimit >= 1
+    && typeof source.dailyGameLimitEnabled === "boolean");
+  const look = validateLookBackup(source.look);
+  return {
+    zen: validateZenBackup(source.zen),
+    zenPresets: validateZenPresets(source.zenPresets),
+    tier: validateTierBackup(source.tier),
+    look,
+    colorPresets: validateColorPresets(source.colorPresets),
+    extras: validateExtrasBackup(source.extras),
+    sessionConfig: validateSessionConfigBackup(source.sessionConfig),
+    dailyGameLimit: source.dailyGameLimit,
+    dailyGameLimitEnabled: source.dailyGameLimitEnabled,
+    flairCatalog: validateFlairCatalogBackup(source.flairCatalog)
+  };
+}
+
+function setBackupButtonsDisabled(disabled) {
+  settingsExportButton.disabled = disabled;
+  settingsImportButton.disabled = disabled;
+}
+
+settingsExportButton.addEventListener("click", async () => {
+  setBackupButtonsDisabled(true);
+  let objectUrl;
+  let link;
+  try {
+    const saved = await chrome.storage.local.get(SETTINGS_BACKUP_KEYS);
+    const backup = createSettingsBackup(saved);
+    objectUrl = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+    link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `chess-enhancer-settings-${localDateKey()}.json`;
+    link.style.display = "none";
+    document.body.append(link);
+    link.click();
+    notify("Settings exported.");
+  } catch (error) {
+    console.error("ChessEnhancer: Could not export settings.", error);
+    notify("Could not export settings. Please try again.", true);
+  } finally {
+    link?.remove();
+    if (objectUrl) setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    setBackupButtonsDisabled(false);
+  }
+});
+
+settingsImportButton.addEventListener("click", () => settingsFileInput.click());
+settingsFileInput.addEventListener("change", async () => {
+  const file = settingsFileInput.files?.[0];
+  settingsFileInput.value = "";
+  if (!file) return;
+
+  setBackupButtonsDisabled(true);
+  let imported = false;
+  try {
+    if (file.size > SETTINGS_BACKUP_MAX_BYTES) throw new Error("Settings files must be 1 MB or smaller.");
+    const settings = parseSettingsBackup(await file.text());
+    await chrome.storage.local.set(settings);
+    imported = true;
+    await loadAll({ includeNames: false });
+    notify("Settings imported and applied.");
+  } catch (error) {
+    console.error("ChessEnhancer: Could not import settings.", error);
+    notify(imported
+      ? "Settings were imported, but the menu could not refresh."
+      : error instanceof Error ? error.message : "Could not import settings. Please try again.", true);
+  } finally {
+    setBackupButtonsDisabled(false);
+  }
+});
 
 // Several keys often change together (or in quick succession); reload the form once.
 let reloadTimer;
