@@ -81,7 +81,7 @@
 
   const isGamePath = () => /^\/(game|play)(\/|$)/.test(location.pathname);
   const isBotGamePath = () => /^\/play\/computer(?:\/|$)/i.test(location.pathname);
-  const isCoachGamePath = () => /^\/play\/coach(?:\/|$)/i.test(location.pathname);
+  const isCoachGamePath = () => /^\/(?:play|game)\/coach(?:\/|$)/i.test(location.pathname);
   const isLocalScorePath = () => isBotGamePath() || isCoachGamePath();
   const isFriendsPath = () => /^\/friends\/?$/.test(location.pathname) || /^\/member\/[^/]+\/friends\/?$/.test(location.pathname);
 
