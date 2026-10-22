@@ -48,9 +48,256 @@
     const arrowColor = HEX_COLOR.test(data?.ceArrowColor || "") ? data.ceArrowColor.toLowerCase() : "";
     const highlightColor = HEX_COLOR.test(data?.ceHighlightColor || "") ? data.ceHighlightColor.toLowerCase() : "";
     const markingStyle = data?.ceMarkingStyle === "lichess" ? "lichess" : "";
+    const liveArrows = data?.ceLiveArrows === "1";
     const arrowNumbers = data?.ceArrowNumbers === "1";
-    return { arrowColor, highlightColor, markingStyle, arrowNumbers };
+    return { arrowColor, highlightColor, markingStyle, liveArrows, arrowNumbers };
   }
+
+  let liveDrawState = null;
+
+  function eventModifierKey(event) {
+    if (event.altKey || event.metaKey) return "alt";
+    if (event.ctrlKey) return "ctrl";
+    if (event.shiftKey) return "shift";
+    return "none";
+  }
+
+  function resolveChesscomColor(kind, keyPressed, customArrowColor, customHighlightColor) {
+    const key = keyPressed && keyPressed !== "none" ? keyPressed : "default";
+    if (kind === "arrow") {
+      if (key === "default" && customArrowColor) return hexToRgba(customArrowColor, 0.8);
+      return DEFAULT_ARROW_COLORS[key] || DEFAULT_ARROW_COLORS.default;
+    }
+    if (key === "default" && customHighlightColor) return customHighlightColor;
+    return DEFAULT_HIGHLIGHT_COLORS[key] || DEFAULT_HIGHLIGHT_COLORS.default;
+  }
+
+  function buildChesscomArrowPolygon(from, to) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const df = Math.abs(from.file - to.file);
+    const dr = Math.abs(from.rank - to.rank);
+    const isKnight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
+    const halfBody = 2.75 / 2;
+    const headHeight = 4.5;
+    const headHalf = 6.5 / 2;
+    const tailPad = 4.5;
+    const polygon = document.createElementNS(SVG_NS, "polygon");
+
+    if (isKnight) {
+      const slope = dy / dx;
+      const shaftDist = 25;
+      const u = tailPad;
+      const d = shaftDist;
+      const f = d + halfBody;
+      const m = 12.5;
+      const h = m - headHeight;
+      const pts = [
+        [-halfBody, u],
+        [-halfBody, f],
+        [h, f],
+        [h, d + headHalf],
+        [m, d],
+        [h, d - headHalf],
+        [h, d - halfBody],
+        [halfBody, d - halfBody],
+        [halfBody, u]
+      ].map(([px, py]) => `${from.x + px} ${from.y + py}`).join(", ");
+      let deg = 0;
+      if (slope === 2) deg = from.x > to.x ? 180 : 0;
+      else if (slope === -2) deg = from.x > to.x ? 0 : 180;
+      else if (slope === 0.5 || slope === -0.5) deg = from.x > to.x ? 90 : 270;
+      let transform = `rotate(${deg} ${from.x} ${from.y})`;
+      if (slope === 0.5 || slope === -2) transform += ` scale(-1, 1) translate(-${2 * from.x}, 0)`;
+      polygon.setAttribute("points", pts);
+      polygon.setAttribute("transform", transform);
+      return polygon;
+    }
+
+    const len = Math.hypot(dx, dy);
+    const u = len - headHeight;
+    const pts = [
+      [-halfBody, tailPad],
+      [-halfBody, u],
+      [-headHalf, u],
+      [0, len],
+      [headHalf, u],
+      [halfBody, u],
+      [halfBody, tailPad]
+    ].map(([px, py]) => `${from.x + px} ${from.y + py}`).join(", ");
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+    polygon.setAttribute("points", pts);
+    polygon.setAttribute("transform", `rotate(${deg} ${from.x} ${from.y})`);
+    return polygon;
+  }
+
+  function squareAtClientPoint(board, clientX, clientY) {
+    const rect = board?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+    const col = Math.min(7, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 8)));
+    const row = Math.min(7, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 8)));
+    const flipped = Boolean(board.game?.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const file = flipped ? 8 - col : col + 1;
+    const rank = flipped ? row + 1 : 8 - row;
+    return `${String.fromCharCode(96 + file)}${rank}`;
+  }
+
+  function renderLiveMarking() {
+    if (!liveDrawState?.board) return;
+    const { board, orig, curSq, keyPressed } = liveDrawState;
+    const { arrowColor, highlightColor, markingStyle, liveArrows } = getCustomMarkingColors();
+    let svg = board.querySelector?.(":scope > svg.ce-live-marking");
+    if (!liveArrows || !orig || !curSq) {
+      svg?.remove();
+      return;
+    }
+
+    const flipped = Boolean(board.game?.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const from = squareCenter(orig, flipped);
+    const to = squareCenter(curSq, flipped);
+    if (!from || !to) {
+      svg?.remove();
+      return;
+    }
+
+    if (!svg) {
+      svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.setAttribute("class", "ce-live-marking");
+      svg.setAttribute("aria-hidden", "true");
+      const numbersSvg = board.querySelector(":scope > svg.ce-arrow-numbers");
+      if (numbersSvg) board.insertBefore(svg, numbersSvg);
+      else board.appendChild(svg);
+    }
+
+    svg.textContent = "";
+    const isLichess = markingStyle === "lichess";
+
+    if (orig === curSq) {
+      if (isLichess) {
+        const color = resolveLichessColor({ keyPressed }, highlightColor);
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("stroke", color);
+        circle.setAttribute("stroke-width", String((3 / 64) * 12.5));
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("opacity", "0.9");
+        circle.setAttribute("cx", String(from.x));
+        circle.setAttribute("cy", String(from.y));
+        circle.setAttribute("r", "5.859375");
+        svg.appendChild(circle);
+      } else {
+        const color = resolveChesscomColor("highlight", keyPressed, arrowColor, highlightColor);
+        const rect = document.createElementNS(SVG_NS, "rect");
+        rect.setAttribute("x", String(from.x - 6.25));
+        rect.setAttribute("y", String(from.y - 6.25));
+        rect.setAttribute("width", "12.5");
+        rect.setAttribute("height", "12.5");
+        rect.setAttribute("fill", color);
+        rect.setAttribute("opacity", "0.55");
+        svg.appendChild(rect);
+      }
+      return;
+    }
+
+    if (isLichess) {
+      const color = resolveLichessColor({ keyPressed }, arrowColor);
+      const defs = document.createElementNS(SVG_NS, "defs");
+      const marker = document.createElementNS(SVG_NS, "marker");
+      const markerId = "ce-lh-live-head";
+      marker.setAttribute("id", markerId);
+      marker.setAttribute("orient", "auto");
+      marker.setAttribute("overflow", "visible");
+      marker.setAttribute("markerWidth", "4");
+      marker.setAttribute("markerHeight", "4");
+      marker.setAttribute("refX", "2.05");
+      marker.setAttribute("refY", "2");
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", "M0,0 V4 L3,2 Z");
+      path.setAttribute("fill", color);
+      marker.appendChild(path);
+      defs.appendChild(marker);
+      svg.appendChild(defs);
+
+      const margin = (10 / 64) * 12.5;
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const angle = Math.atan2(dy, dx);
+      const line = document.createElementNS(SVG_NS, "line");
+      line.setAttribute("stroke", color);
+      line.setAttribute("stroke-width", String(((10 * 0.85) / 64) * 12.5));
+      line.setAttribute("stroke-linecap", "round");
+      line.setAttribute("marker-end", `url(#${markerId})`);
+      line.setAttribute("opacity", "0.9");
+      line.setAttribute("x1", String(from.x));
+      line.setAttribute("y1", String(from.y));
+      line.setAttribute("x2", String(to.x - Math.cos(angle) * margin));
+      line.setAttribute("y2", String(to.y - Math.sin(angle) * margin));
+      svg.appendChild(line);
+    } else {
+      const color = resolveChesscomColor("arrow", keyPressed, arrowColor, highlightColor);
+      const polygon = buildChesscomArrowPolygon(from, to);
+      polygon.setAttribute("fill", color);
+      polygon.setAttribute("opacity", "0.75");
+      svg.appendChild(polygon);
+    }
+  }
+
+  function clearLiveMarking() {
+    if (liveDrawState?.board) {
+      liveDrawState.board.querySelector?.(":scope > svg.ce-live-marking")?.remove();
+    }
+    liveDrawState = null;
+  }
+
+  window.addEventListener("pointerdown", (event) => {
+    if (event.button === 0 && liveDrawState) {
+      clearLiveMarking();
+      return;
+    }
+    if (event.button !== 2) return;
+    const { liveArrows } = getCustomMarkingColors();
+    if (!liveArrows) return;
+    const board = event.target?.closest?.("wc-chess-board, .board");
+    if (!board?.game) return;
+    const opts = board.game.getOptions?.();
+    if (opts && (opts.enabled === false || opts.disableUserMarkings)) return;
+    const orig = squareAtClientPoint(board, event.clientX, event.clientY);
+    if (!orig) return;
+    liveDrawState = {
+      board,
+      orig,
+      curSq: orig,
+      keyPressed: eventModifierKey(event)
+    };
+    renderLiveMarking();
+  }, true);
+
+  window.addEventListener("pointermove", (event) => {
+    if (!liveDrawState) return;
+    if ((event.buttons & 2) === 0) {
+      clearLiveMarking();
+      return;
+    }
+    const sq = squareAtClientPoint(liveDrawState.board, event.clientX, event.clientY);
+    const keyPressed = eventModifierKey(event);
+    if (sq === liveDrawState.curSq && keyPressed === liveDrawState.keyPressed) return;
+    liveDrawState.curSq = sq;
+    liveDrawState.keyPressed = keyPressed;
+    renderLiveMarking();
+  }, true);
+
+  window.addEventListener("pointerup", () => {
+    if (liveDrawState) clearLiveMarking();
+  }, true);
+
+  window.addEventListener("pointercancel", () => {
+    if (liveDrawState) clearLiveMarking();
+  }, true);
+
+  window.addEventListener("blur", () => {
+    if (liveDrawState) clearLiveMarking();
+  });
 
   function squareCenter(square, flipped) {
     if (typeof square !== "string" || square.length !== 2) return null;
@@ -342,6 +589,7 @@
   }
 
   function syncAllBoardColors(force = false) {
+    if (!getCustomMarkingColors().liveArrows && liveDrawState) clearLiveMarking();
     for (const board of document.querySelectorAll("wc-chess-board, .board")) {
       if (board.game) {
         applyMarkingColorsToGame(board.game, force);
