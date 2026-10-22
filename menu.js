@@ -373,6 +373,18 @@ details.more p { margin-top: 6px; }
 }
 .field input:hover, .field select:hover, .stepper input:hover { border-color: #75716a; }
 .field input:focus, .field select:focus, .stepper input:focus { border-color: var(--accent); outline: 2px solid rgb(129 182 76 / 35%); outline-offset: 0; }
+.color-control { display: flex; align-items: center; gap: 6px; }
+.field input[type="color"] {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.field input[type="color"]::-webkit-color-swatch { border: 1px solid rgb(255 255 255 / 18%); border-radius: 5px; }
+.color-control .btn { min-height: 38px; padding: 0 10px; font-size: 12px; font-weight: 600; }
+.color-control .btn:disabled { cursor: default; opacity: 0.45; }
 .player .field + .field { margin-top: 12px; }
 .flair-editor { margin-top: 10px; }
 .flair-list { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
@@ -475,8 +487,14 @@ const segHtml = (name, label) => `<div class="seg" role="radiogroup" aria-label=
 const scopeRow = (name, label) => `<div class="scope"><span class="scope-label">${label}</span>${segHtml(name, label)}</div>`;
 const LOOK_CATALOG = window.__chessEnhancerLookCatalog || {};
 const LOOK_FIELDS = [["theme", "Theme"], ["font", "Font"], ["pieces", "Pieces"], ["board", "Board"]];
+const LOOK_COLOR_FIELDS = [
+  ["arrowColor", "Default arrow color", "#ffaa00"],
+  ["highlightColor", "Default square highlight", "#eb6150"]
+];
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const lookLabel = (id) => id.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 const lookSelect = (kind, label) => `<label class="field"><span>${label}</span><select data-look="${kind}"><option value="">Chess.com default</option>${(LOOK_CATALOG[kind] || []).map((id) => `<option value="${id}">${lookLabel(id)}</option>`).join("")}</select></label>`;
+const lookColorField = (key, label, fallback) => `<div class="field"><span>${label}</span><div class="color-control"><input type="color" data-look-color="${key}" data-default-color="${fallback}" value="${fallback}" aria-label="${label}"><button class="btn secondary" type="button" data-look-color-reset="${key}" aria-label="Reset ${label.toLowerCase()} to default" disabled>Reset</button></div></div>`;
 const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
 const playerCard = (prefix, index, placeholder) => `
   <section class="card player" aria-label="Player ${index}">
@@ -638,7 +656,9 @@ const TEMPLATE = `
           <section class="card">
             <h3 class="card-title">Look</h3>
             <div class="fields">${LOOK_FIELDS.map(([kind, label]) => lookSelect(kind, label)).join("")}</div>
-            <p class="note">Bundled themes, fonts, piece sets, and boards. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
+            <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
+            <button class="btn secondary block" id="look-colors-reset" type="button" style="margin-top: 10px" disabled>Reset arrow &amp; square colors to default</button>
+            <p class="note">Bundled themes, fonts, piece sets, boards, and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
           </section>
           <section class="card">
             <h3 class="card-title">Coordinates</h3>
@@ -1364,6 +1384,9 @@ for (const input of extraInputs) {
 /* ---------- Look (look-catalog.js, extras.js) ---------- */
 
 const lookSelects = $$("[data-look]");
+const lookColorInputs = $$("[data-look-color]");
+const lookColorResets = $$("[data-look-color-reset]");
+const lookColorsResetAll = $("#look-colors-reset");
 
 function renderLook(look) {
   for (const select of lookSelects) {
@@ -1371,6 +1394,17 @@ function renderLook(look) {
     select.value = typeof value === "string" ? value : "";
     if (select.value !== (value || "")) select.value = "";
   }
+  let anyCustomColor = false;
+  for (const input of lookColorInputs) {
+    const key = input.dataset.lookColor;
+    const raw = look?.[key];
+    const hasCustom = typeof raw === "string" && HEX_COLOR.test(raw);
+    if (hasCustom) anyCustomColor = true;
+    input.value = hasCustom ? raw.toLowerCase() : input.dataset.defaultColor;
+    const resetBtn = $(`[data-look-color-reset="${key}"]`);
+    if (resetBtn) resetBtn.disabled = !hasCustom;
+  }
+  if (lookColorsResetAll) lookColorsResetAll.disabled = !anyCustomColor;
 }
 
 for (const select of lookSelects) {
@@ -1384,6 +1418,52 @@ for (const select of lookSelects) {
     }
   });
 }
+
+for (const input of lookColorInputs) {
+  input.addEventListener("input", async () => {
+    const key = input.dataset.lookColor;
+    const value = HEX_COLOR.test(input.value) ? input.value.toLowerCase() : "";
+    if (!value) return;
+    try {
+      const saved = await chrome.storage.local.get("look");
+      const nextLook = { ...saved.look, [key]: value };
+      await chrome.storage.local.set({ look: nextLook });
+      renderLook(nextLook);
+      notify("Look updated.");
+    } catch (error) {
+      notify("Could not save setting.", true);
+    }
+  });
+}
+
+for (const button of lookColorResets) {
+  button.addEventListener("click", async () => {
+    const key = button.dataset.lookColorReset;
+    try {
+      const saved = await chrome.storage.local.get("look");
+      const nextLook = { ...saved.look };
+      delete nextLook[key];
+      await chrome.storage.local.set({ look: nextLook });
+      renderLook(nextLook);
+      notify("Color reset to default.");
+    } catch (error) {
+      notify("Could not save setting.", true);
+    }
+  });
+}
+
+lookColorsResetAll?.addEventListener("click", async () => {
+  try {
+    const saved = await chrome.storage.local.get("look");
+    const nextLook = { ...saved.look };
+    for (const [key] of LOOK_COLOR_FIELDS) delete nextLook[key];
+    await chrome.storage.local.set({ look: nextLook });
+    renderLook(nextLook);
+    notify("Arrow and square colors reset to default.");
+  } catch (error) {
+    notify("Could not save setting.", true);
+  }
+});
 
 /* ---------- Loading and synchronization ---------- */
 

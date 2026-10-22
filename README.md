@@ -32,7 +32,7 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 
 The **Comfort** tab offers local page cleanup and convenience switches (all stored locally):
 
-- **Look**: pick a bundled theme, font, piece set, and board (copied from ChessHelper into `assets/`). Piece sets and boards are CSS-based and may not apply to Chess.com's WebGL board.
+- **Look**: pick a bundled theme, font, piece set, and board (copied from ChessHelper into `assets/`), or customize the colors of default right-click arrows and square highlights. Piece sets and boards are CSS-based and may not apply to Chess.com's WebGL board.
 - **Coordinates**: larger labels, a coordinate on every square, and a faded variant.
 - **Resign confirmation**: the Resign button turns red and asks “Really?” instead of the native popup; a second click resigns.
 - **Page cleanup**: hide streams on the home page, suppress the “About me” hover card, hide the game chat or only its “Do not start a game unless …” warning, keep the normal cursor over pieces, and stretch the board to the full window height (collapsing the left navigation).

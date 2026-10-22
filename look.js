@@ -11,6 +11,30 @@
   const BOARD_SELECTOR = "#board-single, #board, wc-chess-board";
   const EXTENSION_URL_PLACEHOLDER = "chrome-extension://__MSG_@@extension_id__/";
   const OWN_STYLE_SELECTOR = 'style[id^="ce-x-look-"], style[id^="ce-x-coords-"]';
+  const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+  const DEFAULT_ARROW_SELECTOR = [
+    '.arrow[style*="255, 170, 0"]',
+    '.arrow[style*="255,170,0"]',
+    '.arrow[style*="#fa0" i]',
+    '.arrow[style*="#ffaa00" i]',
+    '.arrow[fill*="255, 170, 0"]',
+    '.arrow[fill*="255,170,0"]',
+    '.arrow[fill*="#fa0" i]',
+    '.arrow[fill*="#ffaa00" i]',
+    'svg.arrows polygon[data-arrow][style*="255, 170, 0"]',
+    'svg.arrows polygon[data-arrow][style*="255,170,0"]',
+    'svg.arrows polygon[data-arrow][style*="#fa0" i]',
+    'svg.arrows polygon[data-arrow][style*="#ffaa00" i]',
+    'svg.arrows polygon[data-arrow][fill*="255, 170, 0"]',
+    'svg.arrows polygon[data-arrow][fill*="255,170,0"]',
+    'svg.arrows polygon[data-arrow][fill*="#fa0" i]',
+    'svg.arrows polygon[data-arrow][fill*="#ffaa00" i]'
+  ].join(", ");
+  const DEFAULT_HIGHLIGHT_SELECTOR = [
+    '.highlight[style*="235, 97, 80"]',
+    '.highlight[style*="235,97,80"]',
+    '.highlight[style*="#eb6150" i]'
+  ].join(", ");
 
   const cssCache = new Map();
   const wanted = new Map();
@@ -73,6 +97,18 @@
     for (const [key, file] of Object.entries(COORDINATE_CSS)) {
       applyCss(`coords-${key}`, extras[key] ? `assets/graphs/${file}.css` : "");
     }
+    const arrowColor = HEX_COLOR.test(look.arrowColor || "") ? look.arrowColor : "";
+    const highlightColor = HEX_COLOR.test(look.highlightColor || "") ? look.highlightColor : "";
+    const root = document.documentElement;
+    if (arrowColor) root.dataset.ceArrowColor = arrowColor;
+    else delete root.dataset.ceArrowColor;
+    if (highlightColor) root.dataset.ceHighlightColor = highlightColor;
+    else delete root.dataset.ceHighlightColor;
+    window.postMessage({ source: "CHESS_ENHANCER_ISOLATED", action: "MARKING_COLORS", arrowColor, highlightColor }, location.origin);
+    const markingsRules = [];
+    if (arrowColor) markingsRules.push(`${DEFAULT_ARROW_SELECTOR} { fill: ${arrowColor} !important; opacity: 0.8 !important; }`);
+    if (highlightColor) markingsRules.push(`${DEFAULT_HIGHLIGHT_SELECTOR} { background-color: ${highlightColor} !important; opacity: 0.8 !important; --background-color: ${highlightColor} !important; }`);
+    setStyle("look-markings", markingsRules.join("\n"));
   }
 
   // Chess.com injects its own theme styles after load; keep ours last so they win on equal specificity.
