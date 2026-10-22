@@ -82,13 +82,23 @@
       .catch((error) => console.warn("ChessEnhancer: Could not load stylesheet.", path, error));
   }
 
+  function isAnalysisOrReviewPage() {
+    if (/^\/(?:analysis|a|drills|practice)(?:\/|$)/i.test(location.pathname)) return true;
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab") || "";
+    if (/^(?:analysis|review)$/i.test(tab)) return true;
+    if (/^\/(?:game|live)(?:\/|$)/i.test(location.pathname) && /\/(?:analysis|review)(?:\/|$)/i.test(location.pathname)) return true;
+    return Boolean(document.querySelector(".analysis-view, .game-review-view, [data-cy='analysis-tab-button'].selected, .board-tab-item-underlined[data-tab='analysis'], .board-tab-item-underlined[data-tab='review']"));
+  }
+
   function apply() {
     for (const [key, file] of Object.entries(COORDINATE_CSS)) {
       applyCss(`coords-${key}`, extras[key] ? `assets/graphs/${file}.css` : "");
     }
-    const arrowColor = HEX_COLOR.test(look.arrowColor || "") ? look.arrowColor : "";
-    const highlightColor = HEX_COLOR.test(look.highlightColor || "") ? look.highlightColor : "";
-    const markingStyle = look.markingStyle === "lichess" ? "lichess" : "";
+    const disableCustomMarkings = isAnalysisOrReviewPage();
+    const arrowColor = !disableCustomMarkings && HEX_COLOR.test(look.arrowColor || "") ? look.arrowColor : "";
+    const highlightColor = !disableCustomMarkings && HEX_COLOR.test(look.highlightColor || "") ? look.highlightColor : "";
+    const markingStyle = !disableCustomMarkings && look.markingStyle === "lichess" ? "lichess" : "";
     const moveHighlightStyle = look.moveHighlightStyle === "lichess" ? "lichess" : "";
     const soundPack = typeof look.soundPack === "string" ? look.soundPack : "";
     const snapMode = look.snapMode === "legal" ? "legal" : "lichess";
@@ -178,6 +188,16 @@
     headObserved = true;
     observer.observe(document.head, { childList: true });
   }
+  let lastUrl = location.href;
+  const checkUrlChange = () => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      apply();
+    }
+  };
+  window.addEventListener("popstate", checkUrlChange);
+  window.addEventListener("hashchange", checkUrlChange);
+  setInterval(checkUrlChange, 750);
 
   const asObject = (value) => (value && typeof value === "object" ? value : {});
 

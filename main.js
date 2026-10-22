@@ -66,11 +66,21 @@
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
+  function isAnalysisOrReviewPage() {
+    if (/^\/(?:analysis|a|drills|practice)(?:\/|$)/i.test(location.pathname)) return true;
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab") || "";
+    if (/^(?:analysis|review)$/i.test(tab)) return true;
+    if (/^\/(?:game|live)(?:\/|$)/i.test(location.pathname) && /\/(?:analysis|review)(?:\/|$)/i.test(location.pathname)) return true;
+    return Boolean(document.querySelector(".analysis-view, .game-review-view, [data-cy='analysis-tab-button'].selected, .board-tab-item-underlined[data-tab='analysis'], .board-tab-item-underlined[data-tab='review']"));
+  }
+
   function getCustomMarkingColors() {
     const data = document.documentElement?.dataset;
-    const arrowColor = HEX_COLOR.test(data?.ceArrowColor || "") ? data.ceArrowColor.toLowerCase() : "";
-    const highlightColor = HEX_COLOR.test(data?.ceHighlightColor || "") ? data.ceHighlightColor.toLowerCase() : "";
-    const markingStyle = data?.ceMarkingStyle === "lichess" ? "lichess" : "";
+    const disableCustomMarkings = isAnalysisOrReviewPage();
+    const arrowColor = !disableCustomMarkings && HEX_COLOR.test(data?.ceArrowColor || "") ? data.ceArrowColor.toLowerCase() : "";
+    const highlightColor = !disableCustomMarkings && HEX_COLOR.test(data?.ceHighlightColor || "") ? data.ceHighlightColor.toLowerCase() : "";
+    const markingStyle = !disableCustomMarkings && data?.ceMarkingStyle === "lichess" ? "lichess" : "";
     const moveHighlightStyle = data?.ceMoveHighlightStyle === "lichess" ? "lichess" : "";
     const soundPack = SOUND_PACKS.has(data?.ceSoundPack || "") ? data.ceSoundPack : "";
     const snapMode = data?.ceSnapMode === "legal" ? "legal" : "lichess";
@@ -78,7 +88,7 @@
     const snapArrows = data?.ceSnapArrows === "1";
     const arrowNumbers = data?.ceArrowNumbers === "1";
     const extUrl = data?.ceExtUrl || "";
-    return { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack, snapMode, liveArrows, snapArrows, arrowNumbers, extUrl };
+    return { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack, snapMode, liveArrows, snapArrows, arrowNumbers, extUrl, disableCustomMarkings };
   }
 
   function hasUserActivation() {

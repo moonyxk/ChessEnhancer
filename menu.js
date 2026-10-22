@@ -722,7 +722,7 @@ const TEMPLATE = `
             ${extraRow("snapArrows", "Snap arrows to valid moves", "Snaps right-click arrows to valid target squares while drawing.")}
             ${snapModeSelect()}
             ${extraRow("arrowNumbers", "Numbered arrows", "Shows the drawing order (1, 2, 3…) on board arrows.")}
-            <p class="note">Choose Chess.com or Lichess.org designs for arrows and square highlights, select a Lichess sound pack, and customize default right-click colors.</p>
+            <p class="note">Choose Chess.com or Lichess.org designs for arrows and square highlights, select a Lichess sound pack, and customize default right-click colors. On analysis and game-review pages, arrows and square markings stay on the native Chess.com design.</p>
           </section>
           <section class="card">
             <h3 class="card-title">Coordinates</h3>
