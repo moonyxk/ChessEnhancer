@@ -658,6 +658,7 @@ const TEMPLATE = `
             <div class="fields">${LOOK_FIELDS.map(([kind, label]) => lookSelect(kind, label)).join("")}</div>
             <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
             <button class="btn secondary block" id="look-colors-reset" type="button" style="margin-top: 10px" disabled>Reset arrow &amp; square colors to default</button>
+            ${extraRow("arrowNumbers", "Numbered arrows", "Shows the drawing order (1, 2, 3…) on board arrows.")}
             <p class="note">Bundled themes, fonts, piece sets, boards, and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
           </section>
           <section class="card">
