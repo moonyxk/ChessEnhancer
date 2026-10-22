@@ -60,11 +60,12 @@
     const markingStyle = data?.ceMarkingStyle === "lichess" ? "lichess" : "";
     const moveHighlightStyle = data?.ceMoveHighlightStyle === "lichess" ? "lichess" : "";
     const soundPack = SOUND_PACKS.has(data?.ceSoundPack || "") ? data.ceSoundPack : "";
+    const snapMode = data?.ceSnapMode === "legal" ? "legal" : "lichess";
     const liveArrows = data?.ceLiveArrows === "1";
     const snapArrows = data?.ceSnapArrows === "1";
     const arrowNumbers = data?.ceArrowNumbers === "1";
     const extUrl = data?.ceExtUrl || "";
-    return { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack, liveArrows, snapArrows, arrowNumbers, extUrl };
+    return { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack, snapMode, liveArrows, snapArrows, arrowNumbers, extUrl };
   }
 
   function getAudioContext() {
@@ -298,11 +299,197 @@
     };
   }
 
-  function getSnappedSquareAtClientPoint(board, orig, clientX, clientY) {
+  function getPieceMapOnBoard(game) {
+    const map = {};
+    if (!game) return map;
+    try {
+      const rawPieces = typeof game.getPieces === "function" ? game.getPieces() : null;
+      const col = typeof rawPieces?.getCollection === "function" ? rawPieces.getCollection() : rawPieces;
+      if (col && typeof col === "object") {
+        for (const [sq, p] of Object.entries(col)) {
+          if (p && typeof p.type === "string" && p.color !== undefined) {
+            const c = p.color === 1 || p.color === "w" || p.color === "white" ? "w" : "b";
+            map[sq] = { type: p.type.toLowerCase(), color: c };
+          }
+        }
+      }
+      if (Object.keys(map).length > 0) return map;
+    } catch {
+      // Fallback to FEN parsing
+    }
+    try {
+      const fen = typeof game.getFEN === "function" ? game.getFEN() : "";
+      const placement = typeof fen === "string" ? fen.split(" ")[0] : "";
+      if (placement) {
+        const rows = placement.split("/");
+        for (let r = 0; r < rows.length && r < 8; r += 1) {
+          const rank = 8 - r;
+          let file = 1;
+          for (const ch of rows[r]) {
+            if (ch >= "1" && ch <= "8") {
+              file += Number.parseInt(ch, 10);
+            } else if (file <= 8) {
+              const sq = `${String.fromCharCode(96 + file)}${rank}`;
+              map[sq] = { type: ch.toLowerCase(), color: ch === ch.toUpperCase() ? "w" : "b" };
+              file += 1;
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore FEN parse errors
+    }
+    return map;
+  }
+
+  function getPieceTargetsForSquare(game, orig) {
+    const targets = new Set([orig]);
+    if (!game || typeof orig !== "string" || orig.length !== 2) return targets;
+    const pieces = getPieceMapOnBoard(game);
+    const piece = pieces[orig];
+    if (!piece) return targets;
+
+    try {
+      const turn = typeof game.getTurn === "function" ? game.getTurn() : null;
+      const turnColor = turn === 1 || turn === "w" || turn === "white" ? "w" : (turn === 2 || turn === "b" || turn === "black" ? "b" : null);
+      if (turnColor === piece.color) {
+        const legal = typeof game.getLegalMovesForSquare === "function" ? game.getLegalMovesForSquare(orig) : null;
+        if (Array.isArray(legal) && legal.length > 0) {
+          for (const sq of legal) {
+            if (typeof sq === "string" && sq.length === 2) targets.add(sq);
+          }
+          return targets;
+        }
+      }
+    } catch {
+      // Fallback to piece-specific move generation
+    }
+
+    const origFile = orig.charCodeAt(0) - 96;
+    const origRank = Number.parseInt(orig[1], 10);
+    if (origFile < 1 || origFile > 8 || origRank < 1 || origRank > 8) return targets;
+    const toSq = (f, r) => `${String.fromCharCode(96 + f)}${r}`;
+    const inBounds = (f, r) => f >= 1 && f <= 8 && r >= 1 && r <= 8;
+    const addRay = (df, dr) => {
+      let f = origFile + df;
+      let r = origRank + dr;
+      while (inBounds(f, r)) {
+        const sq = toSq(f, r);
+        const occ = pieces[sq];
+        if (!occ) {
+          targets.add(sq);
+        } else {
+          if (occ.color !== piece.color) targets.add(sq);
+          break;
+        }
+        f += df;
+        r += dr;
+      }
+    };
+
+    switch (piece.type) {
+      case "p": {
+        const dir = piece.color === "w" ? 1 : -1;
+        const startRank = piece.color === "w" ? 2 : 7;
+        const oneRank = origRank + dir;
+        if (inBounds(origFile, oneRank)) {
+          const oneSq = toSq(origFile, oneRank);
+          if (!pieces[oneSq]) {
+            targets.add(oneSq);
+            const twoRank = origRank + 2 * dir;
+            if (origRank === startRank && inBounds(origFile, twoRank)) {
+              const twoSq = toSq(origFile, twoRank);
+              if (!pieces[twoSq]) targets.add(twoSq);
+            }
+          }
+          for (const df of [-1, 1]) {
+            const capFile = origFile + df;
+            if (!inBounds(capFile, oneRank)) continue;
+            const capSq = toSq(capFile, oneRank);
+            const occ = pieces[capSq];
+            if (occ && occ.color !== piece.color) {
+              targets.add(capSq);
+            } else {
+              const epRank = piece.color === "w" ? 5 : 4;
+              const adjSq = toSq(capFile, origRank);
+              const adj = pieces[adjSq];
+              if (origRank === epRank && !occ && adj && adj.color !== piece.color && adj.type === "p") {
+                targets.add(capSq);
+              }
+            }
+          }
+        }
+        break;
+      }
+      case "n": {
+        for (const [df, dr] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) {
+          const f = origFile + df;
+          const r = origRank + dr;
+          if (!inBounds(f, r)) continue;
+          const sq = toSq(f, r);
+          if (pieces[sq]?.color !== piece.color) targets.add(sq);
+        }
+        break;
+      }
+      case "b":
+        for (const [df, dr] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) addRay(df, dr);
+        break;
+      case "r":
+        for (const [df, dr] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) addRay(df, dr);
+        break;
+      case "q":
+        for (const [df, dr] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]]) addRay(df, dr);
+        break;
+      case "k": {
+        for (let df = -1; df <= 1; df += 1) {
+          for (let dr = -1; dr <= 1; dr += 1) {
+            if (df === 0 && dr === 0) continue;
+            const f = origFile + df;
+            const r = origRank + dr;
+            if (!inBounds(f, r)) continue;
+            const sq = toSq(f, r);
+            if (pieces[sq]?.color !== piece.color) targets.add(sq);
+          }
+        }
+        const homeRank = piece.color === "w" ? 1 : 8;
+        if (origFile === 5 && origRank === homeRank) {
+          if (!pieces[toSq(6, homeRank)] && !pieces[toSq(7, homeRank)] && pieces[toSq(8, homeRank)]?.type === "r" && pieces[toSq(8, homeRank)]?.color === piece.color) {
+            targets.add(toSq(7, homeRank));
+          }
+          if (!pieces[toSq(4, homeRank)] && !pieces[toSq(3, homeRank)] && !pieces[toSq(2, homeRank)] && pieces[toSq(1, homeRank)]?.type === "r" && pieces[toSq(1, homeRank)]?.color === piece.color) {
+            targets.add(toSq(3, homeRank));
+          }
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    return targets;
+  }
+
+  function getSnappedSquareAtClientPoint(board, orig, clientX, clientY, snapMode = "lichess") {
     if (typeof orig !== "string" || orig.length !== 2) return null;
     const origFile = orig.charCodeAt(0) - 96;
     const origRank = Number.parseInt(orig[1], 10);
     if (origFile < 1 || origFile > 8 || origRank < 1 || origRank > 8) return null;
+
+    if (snapMode === "legal") {
+      const legalTargets = getPieceTargetsForSquare(board?.game, orig);
+      let bestSq = orig;
+      let bestDist = Infinity;
+      for (const sq of legalTargets) {
+        const pt = squareCenterClientPoint(board, sq);
+        if (!pt) continue;
+        const dist = (pt.x - clientX) ** 2 + (pt.y - clientY) ** 2;
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestSq = sq;
+        }
+      }
+      return bestSq;
+    }
+
     let bestSq = orig;
     let bestDist = Infinity;
     for (let file = 1; file <= 8; file += 1) {
@@ -465,10 +652,10 @@
     }
     const rawSq = squareAtClientPoint(liveDrawState.board, event.clientX, event.clientY);
     if (!rawSq) liveDrawState.canSnap = false;
-    const { snapArrows } = getCustomMarkingColors();
+    const { snapArrows, snapMode } = getCustomMarkingColors();
     const shouldSnap = Boolean(snapArrows && liveDrawState.canSnap && rawSq);
     const sq = shouldSnap
-      ? getSnappedSquareAtClientPoint(liveDrawState.board, liveDrawState.orig, event.clientX, event.clientY)
+      ? getSnappedSquareAtClientPoint(liveDrawState.board, liveDrawState.orig, event.clientX, event.clientY, snapMode)
       : rawSq;
     const keyPressed = eventModifierKey(event);
     if (sq === liveDrawState.curSq && keyPressed === liveDrawState.keyPressed) return;
@@ -480,11 +667,11 @@
   window.addEventListener("pointerup", (event) => {
     if (!liveDrawState) return;
     const { board, orig, canSnap } = liveDrawState;
-    const { snapArrows } = getCustomMarkingColors();
+    const { snapArrows, snapMode } = getCustomMarkingColors();
     if (event.button === 2 && snapArrows && canSnap && board && orig) {
       const rawSq = squareAtClientPoint(board, event.clientX, event.clientY);
       if (rawSq) {
-        const snappedSq = getSnappedSquareAtClientPoint(board, orig, event.clientX, event.clientY);
+        const snappedSq = getSnappedSquareAtClientPoint(board, orig, event.clientX, event.clientY, snapMode);
         const pt = snappedSq ? squareCenterClientPoint(board, snappedSq) : null;
         if (pt) {
           try {

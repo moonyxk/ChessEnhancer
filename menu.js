@@ -511,6 +511,10 @@ const SOUND_PACK_OPTIONS = [
   ["sfx", "Lichess – SFX"],
   ["woodland", "Lichess – Woodland"]
 ];
+const SNAP_MODE_OPTIONS = [
+  ["lichess", "Queen lines & knight jumps (Lichess)"],
+  ["legal", "Piece legal moves only"]
+];
 const LOOK_COLOR_FIELDS = [
   ["arrowColor", "Default arrow color", "#ffaa00", { lichess: "#15781b" }],
   ["highlightColor", "Default square highlight", "#eb6150", { lichess: "#15781b" }]
@@ -526,6 +530,7 @@ const lookSelect = (kind, label) => `<label class="field"><span>${label}</span><
 const markingStyleSelect = () => `<label class="field"><span>Arrow &amp; square design</span><select data-look="markingStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const moveHighlightStyleSelect = () => `<label class="field"><span>Move &amp; premove style</span><select data-look="moveHighlightStyle">${MOVE_HIGHLIGHT_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const soundPackSelect = () => `<label class="field" style="margin-top: 10px"><span>Sound pack</span><select data-look="soundPack">${SOUND_PACK_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+const snapModeSelect = () => `<label class="field" id="snap-mode-row" style="margin: 4px 0 8px 14px" hidden><span>Snap mode</span><select data-look="snapMode">${SNAP_MODE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const lookColorField = (key, label, fallback) => `<div class="field"><span>${label}</span><div class="color-control"><input type="color" data-look-color="${key}" data-default-color="${fallback}" value="${fallback}" aria-label="${label}"><button class="btn secondary" type="button" data-look-color-reset="${key}" aria-label="Reset ${label.toLowerCase()} to default" disabled>Reset</button></div></div>`;
 const lookColorPresetsField = () => `<div class="field" style="margin-top: 10px"><span>Color presets</span><div class="chips" id="look-color-presets"></div><form class="preset-save" id="look-color-preset-form" novalidate><input name="presetName" maxlength="24" autocomplete="off" placeholder="Name for current colors" aria-label="Color preset name"><button class="btn secondary" type="submit">Save</button></form></div>`;
 const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
@@ -694,7 +699,8 @@ const TEMPLATE = `
             <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
             ${lookColorPresetsField()}
             ${extraRow("liveArrows", "Live arrows while drawing", "Previews arrows and square markings live while holding right-click.")}
-            ${extraRow("snapArrows", "Snap arrows to valid moves", "Snaps right-click arrows to queen lines and knight jumps like Lichess.")}
+            ${extraRow("snapArrows", "Snap arrows to valid moves", "Snaps right-click arrows to valid target squares while drawing.")}
+            ${snapModeSelect()}
             ${extraRow("arrowNumbers", "Numbered arrows", "Shows the drawing order (1, 2, 3…) on board arrows.")}
             <p class="note">Bundled themes, fonts, piece sets, boards, marking &amp; move highlight designs (Chess.com or Lichess.org), Lichess sound packs, and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
           </section>
@@ -1402,6 +1408,8 @@ let extrasState = { ...EXTRAS_DEFAULTS };
 function renderExtras(extras) {
   extrasState = { ...EXTRAS_DEFAULTS, ...extras };
   for (const input of extraInputs) input.checked = Boolean(extrasState[input.dataset.extra]);
+  const snapModeRow = $("#snap-mode-row");
+  if (snapModeRow) snapModeRow.hidden = !extrasState.snapArrows;
 }
 
 for (const input of extraInputs) {
@@ -1499,9 +1507,11 @@ async function saveColorPresets(next, message) {
 function renderLook(look) {
   currentLookState = look && typeof look === "object" ? look : {};
   for (const select of lookSelects) {
-    const value = currentLookState[select.dataset.look];
-    select.value = typeof value === "string" ? value : "";
-    if (select.value !== (value || "")) select.value = "";
+    const key = select.dataset.look;
+    const fallback = key === "snapMode" ? "lichess" : "";
+    const value = currentLookState[key];
+    select.value = typeof value === "string" && value ? value : fallback;
+    if (select.value !== (value || fallback)) select.value = fallback;
   }
   const style = currentLookState.markingStyle || "";
   const effectiveColors = {};

@@ -102,6 +102,7 @@
     const markingStyle = look.markingStyle === "lichess" ? "lichess" : "";
     const moveHighlightStyle = look.moveHighlightStyle === "lichess" ? "lichess" : "";
     const soundPack = typeof look.soundPack === "string" ? look.soundPack : "";
+    const snapMode = look.snapMode === "legal" ? "legal" : "lichess";
     const liveArrows = Boolean(extras.liveArrows);
     const snapArrows = Boolean(extras.snapArrows);
     const arrowNumbers = Boolean(extras.arrowNumbers);
@@ -118,6 +119,7 @@
     else delete root.dataset.ceMoveHighlightStyle;
     if (soundPack) root.dataset.ceSoundPack = soundPack;
     else delete root.dataset.ceSoundPack;
+    root.dataset.ceSnapMode = snapMode;
     if (liveArrows) root.dataset.ceLiveArrows = "1";
     else delete root.dataset.ceLiveArrows;
     if (snapArrows) root.dataset.ceSnapArrows = "1";
@@ -132,6 +134,7 @@
       markingStyle,
       moveHighlightStyle,
       soundPack,
+      snapMode,
       liveArrows,
       snapArrows,
       arrowNumbers,
