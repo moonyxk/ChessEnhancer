@@ -487,13 +487,18 @@ const segHtml = (name, label) => `<div class="seg" role="radiogroup" aria-label=
 const scopeRow = (name, label) => `<div class="scope"><span class="scope-label">${label}</span>${segHtml(name, label)}</div>`;
 const LOOK_CATALOG = window.__chessEnhancerLookCatalog || {};
 const LOOK_FIELDS = [["theme", "Theme"], ["font", "Font"], ["pieces", "Pieces"], ["board", "Board"]];
+const MARKING_STYLE_OPTIONS = [
+  ["", "Chess.com"],
+  ["lichess", "Lichess.org"]
+];
 const LOOK_COLOR_FIELDS = [
-  ["arrowColor", "Default arrow color", "#ffaa00"],
-  ["highlightColor", "Default square highlight", "#eb6150"]
+  ["arrowColor", "Default arrow color", "#ffaa00", { lichess: "#15781b" }],
+  ["highlightColor", "Default square highlight", "#eb6150", { lichess: "#15781b" }]
 ];
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const lookLabel = (id) => id.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 const lookSelect = (kind, label) => `<label class="field"><span>${label}</span><select data-look="${kind}"><option value="">Chess.com default</option>${(LOOK_CATALOG[kind] || []).map((id) => `<option value="${id}">${lookLabel(id)}</option>`).join("")}</select></label>`;
+const markingStyleSelect = () => `<label class="field"><span>Arrow &amp; square design</span><select data-look="markingStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const lookColorField = (key, label, fallback) => `<div class="field"><span>${label}</span><div class="color-control"><input type="color" data-look-color="${key}" data-default-color="${fallback}" value="${fallback}" aria-label="${label}"><button class="btn secondary" type="button" data-look-color-reset="${key}" aria-label="Reset ${label.toLowerCase()} to default" disabled>Reset</button></div></div>`;
 const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
 const playerCard = (prefix, index, placeholder) => `
@@ -656,10 +661,11 @@ const TEMPLATE = `
           <section class="card">
             <h3 class="card-title">Look</h3>
             <div class="fields">${LOOK_FIELDS.map(([kind, label]) => lookSelect(kind, label)).join("")}</div>
+            ${markingStyleSelect()}
             <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
             <button class="btn secondary block" id="look-colors-reset" type="button" style="margin-top: 10px" disabled>Reset arrow &amp; square colors to default</button>
             ${extraRow("arrowNumbers", "Numbered arrows", "Shows the drawing order (1, 2, 3…) on board arrows.")}
-            <p class="note">Bundled themes, fonts, piece sets, boards, and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
+            <p class="note">Bundled themes, fonts, piece sets, boards, marking designs (Chess.com or Lichess.org), and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
           </section>
           <section class="card">
             <h3 class="card-title">Coordinates</h3>
@@ -1395,13 +1401,16 @@ function renderLook(look) {
     select.value = typeof value === "string" ? value : "";
     if (select.value !== (value || "")) select.value = "";
   }
+  const style = look?.markingStyle || "";
   let anyCustomColor = false;
   for (const input of lookColorInputs) {
     const key = input.dataset.lookColor;
     const raw = look?.[key];
     const hasCustom = typeof raw === "string" && HEX_COLOR.test(raw);
     if (hasCustom) anyCustomColor = true;
-    input.value = hasCustom ? raw.toLowerCase() : input.dataset.defaultColor;
+    const fieldDef = LOOK_COLOR_FIELDS.find(([fieldKey]) => fieldKey === key);
+    const fallback = fieldDef?.[3]?.[style] || input.dataset.defaultColor;
+    input.value = hasCustom ? raw.toLowerCase() : fallback;
     const resetBtn = $(`[data-look-color-reset="${key}"]`);
     if (resetBtn) resetBtn.disabled = !hasCustom;
   }
@@ -1412,7 +1421,9 @@ for (const select of lookSelects) {
   select.addEventListener("change", async () => {
     try {
       const saved = await chrome.storage.local.get("look");
-      await chrome.storage.local.set({ look: { ...saved.look, [select.dataset.look]: select.value } });
+      const nextLook = { ...saved.look, [select.dataset.look]: select.value };
+      await chrome.storage.local.set({ look: nextLook });
+      renderLook(nextLook);
       notify("Look updated.");
     } catch (error) {
       notify("Could not save setting.", true);

@@ -6,8 +6,26 @@
   const FROM_MAIN = "CHESS_ENHANCER_MAIN";
   const TO_MAIN = "CHESS_ENHANCER_ISOLATED";
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-  const DEFAULT_ARROW_COLOR = "rgba(255, 170, 0, 0.8)";
-  const DEFAULT_HIGHLIGHT_COLOR = "#eb6150";
+  const DEFAULT_ARROW_COLORS = {
+    default: "rgba(255, 170, 0, 0.8)",
+    ctrl: "rgba(248, 85, 63, 0.8)",
+    shift: "rgba(159, 207, 63, 0.8)",
+    alt: "rgba(72, 193, 249, 0.8)"
+  };
+  const DEFAULT_HIGHLIGHT_COLORS = {
+    default: "#eb6150",
+    ctrl: "#ffaa00",
+    shift: "#acce59",
+    alt: "#52b0dc"
+  };
+  const LICHESS_BRUSH_COLORS = {
+    none: "#15781b",
+    default: "#15781b",
+    shift: "#882020",
+    ctrl: "#882020",
+    alt: "#003088"
+  };
+  const TRANSPARENT_COLOR = "rgba(0, 0, 0, 0)";
   const SVG_NS = "http://www.w3.org/2000/svg";
   const appliedColors = new WeakMap();
   const arrowOrderByBoard = new WeakMap();
@@ -29,8 +47,9 @@
     const data = document.documentElement?.dataset;
     const arrowColor = HEX_COLOR.test(data?.ceArrowColor || "") ? data.ceArrowColor.toLowerCase() : "";
     const highlightColor = HEX_COLOR.test(data?.ceHighlightColor || "") ? data.ceHighlightColor.toLowerCase() : "";
+    const markingStyle = data?.ceMarkingStyle === "lichess" ? "lichess" : "";
     const arrowNumbers = data?.ceArrowNumbers === "1";
-    return { arrowColor, highlightColor, arrowNumbers };
+    return { arrowColor, highlightColor, markingStyle, arrowNumbers };
   }
 
   function squareCenter(square, flipped) {
@@ -43,20 +62,138 @@
     return { x: (col + 0.5) * 12.5, y: (row + 0.5) * 12.5, file, rank };
   }
 
-  function arrowBadgePoint(fromSq, toSq, flipped) {
+  function arrowBadgePoint(fromSq, toSq, flipped, straightKnight = false) {
     const from = squareCenter(fromSq, flipped);
     const to = squareCenter(toSq, flipped);
     if (!from || !to) return null;
-    const df = Math.abs(from.file - to.file);
-    const dr = Math.abs(from.rank - to.rank);
-    if ((df === 1 && dr === 2) || (df === 2 && dr === 1)) {
-      if (dr === 2) return { x: from.x, y: to.y };
-      return { x: to.x, y: from.y };
+    if (!straightKnight) {
+      const df = Math.abs(from.file - to.file);
+      const dr = Math.abs(from.rank - to.rank);
+      if ((df === 1 && dr === 2) || (df === 2 && dr === 1)) {
+        if (dr === 2) return { x: from.x, y: to.y };
+        return { x: to.x, y: from.y };
+      }
     }
     return {
       x: from.x + (to.x - from.x) * 0.52,
       y: from.y + (to.y - from.y) * 0.52
     };
+  }
+
+  function resolveLichessColor(data, customColor) {
+    const key = data?.keyPressed || "none";
+    if ((key === "none" || key === "default") && customColor) return customColor;
+    if (LICHESS_BRUSH_COLORS[key]) return LICHESS_BRUSH_COLORS[key];
+    if (typeof data?.color === "string" && data.color && data.color !== TRANSPARENT_COLOR) return data.color;
+    return customColor || LICHESS_BRUSH_COLORS.default;
+  }
+
+  function renderLichessMarkingsOnBoard(board) {
+    const game = board?.game;
+    const { arrowColor, highlightColor, markingStyle } = getCustomMarkingColors();
+    let svg = board?.querySelector?.(":scope > svg.ce-lichess-markings");
+    if (!game || markingStyle !== "lichess" || typeof game.markings?.getAll !== "function") {
+      svg?.remove();
+      return;
+    }
+    const allMarkings = game.markings.getAll();
+    if (!Array.isArray(allMarkings) || !allMarkings.length) {
+      svg?.remove();
+      return;
+    }
+    const highlights = allMarkings.filter((item) => item?.type === "highlight" && item?.data?.square);
+    const arrows = allMarkings.filter((item) => item?.type === "arrow" && item?.data?.from && item?.data?.to && !item?.data?.pointerFinger);
+    if (!highlights.length && !arrows.length) {
+      svg?.remove();
+      return;
+    }
+
+    const flipped = Boolean(game.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const destCounts = new Map();
+    for (const arrow of arrows) {
+      const dest = arrow.data.to;
+      destCounts.set(dest, (destCounts.get(dest) || 0) + 1);
+    }
+
+    if (!svg) {
+      svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.setAttribute("class", "ce-lichess-markings");
+      svg.setAttribute("aria-hidden", "true");
+      const numbersSvg = board.querySelector(":scope > svg.ce-arrow-numbers");
+      if (numbersSvg) board.insertBefore(svg, numbersSvg);
+      else board.appendChild(svg);
+    }
+
+    svg.textContent = "";
+    const defs = document.createElementNS(SVG_NS, "defs");
+    svg.appendChild(defs);
+    const markers = new Map();
+
+    const ensureMarker = (color) => {
+      const id = `ce-lh-head-${color.replace(/[^a-z0-9]/gi, "")}`;
+      if (!markers.has(id)) {
+        const marker = document.createElementNS(SVG_NS, "marker");
+        marker.setAttribute("id", id);
+        marker.setAttribute("orient", "auto");
+        marker.setAttribute("overflow", "visible");
+        marker.setAttribute("markerWidth", "4");
+        marker.setAttribute("markerHeight", "4");
+        marker.setAttribute("refX", "2.05");
+        marker.setAttribute("refY", "2");
+        const path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("d", "M0,0 V4 L3,2 Z");
+        path.setAttribute("fill", color);
+        marker.appendChild(path);
+        defs.appendChild(marker);
+        markers.set(id, true);
+      }
+      return id;
+    };
+
+    const g = document.createElementNS(SVG_NS, "g");
+    svg.appendChild(g);
+
+    for (const item of highlights) {
+      const center = squareCenter(item.data.square, flipped);
+      if (!center) continue;
+      const color = resolveLichessColor(item.data, highlightColor);
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("stroke", color);
+      circle.setAttribute("stroke-width", "0.78125");
+      circle.setAttribute("fill", "none");
+      circle.setAttribute("opacity", "1");
+      circle.setAttribute("cx", String(center.x));
+      circle.setAttribute("cy", String(center.y));
+      circle.setAttribute("r", "5.859375");
+      g.appendChild(circle);
+    }
+
+    for (const item of arrows) {
+      const from = squareCenter(item.data.from, flipped);
+      const to = squareCenter(item.data.to, flipped);
+      if (!from || !to) continue;
+      const color = resolveLichessColor(item.data, arrowColor);
+      const markerId = ensureMarker(color);
+      const shorten = (destCounts.get(item.data.to) || 0) > 1;
+      const margin = shorten ? (20 / 64) * 12.5 : (10 / 64) * 12.5;
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const angle = Math.atan2(dy, dx);
+      const xo = Math.cos(angle) * margin;
+      const yo = Math.sin(angle) * margin;
+      const line = document.createElementNS(SVG_NS, "line");
+      line.setAttribute("stroke", color);
+      line.setAttribute("stroke-width", "1.953125");
+      line.setAttribute("stroke-linecap", "round");
+      line.setAttribute("marker-end", `url(#${markerId})`);
+      line.setAttribute("opacity", "1");
+      line.setAttribute("x1", String(from.x));
+      line.setAttribute("y1", String(from.y));
+      line.setAttribute("x2", String(to.x - xo));
+      line.setAttribute("y2", String(to.y - yo));
+      g.appendChild(line);
+    }
   }
 
   function renderArrowNumbersOnBoard(board) {
@@ -90,12 +227,14 @@
     }
 
     const flipped = Boolean(game.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const { markingStyle } = getCustomMarkingColors();
+    const straightKnight = markingStyle === "lichess";
     const arrowByKey = new Map(arrows.map((arrow) => [arrow.key || `${arrow.data.from}${arrow.data.to}`, arrow]));
     const posGroups = new Map();
     nextOrder.forEach((key, index) => {
       const arrow = arrowByKey.get(key);
       if (!arrow) return;
-      const pt = arrowBadgePoint(arrow.data.from, arrow.data.to, flipped);
+      const pt = arrowBadgePoint(arrow.data.from, arrow.data.to, flipped, straightKnight);
       if (!pt) return;
       const posKey = `${Math.round(pt.x * 10)},${Math.round(pt.y * 10)}`;
       const entry = posGroups.get(posKey) || { x: pt.x, y: pt.y, nums: [] };
@@ -145,30 +284,57 @@
 
   function applyMarkingColorsToGame(game, force = false) {
     if (!game || typeof game.getOptions !== "function" || typeof game.setOptions !== "function") return;
-    const { arrowColor, highlightColor } = getCustomMarkingColors();
+    const { arrowColor, highlightColor, markingStyle } = getCustomMarkingColors();
     const prev = appliedColors.get(game);
-    if (!force && prev && prev.arrowColor === arrowColor && prev.highlightColor === highlightColor) return;
-    appliedColors.set(game, { arrowColor, highlightColor });
+    if (!force && prev && prev.arrowColor === arrowColor && prev.highlightColor === highlightColor && prev.markingStyle === markingStyle) return;
+    appliedColors.set(game, { arrowColor, highlightColor, markingStyle });
 
     const options = game.getOptions() || {};
-    const arrowColors = {
-      ...(options.arrowColors || {}),
-      default: arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLOR
-    };
-    const analysisHighlightColors = {
-      ...(options.analysisHighlightColors || {}),
-      default: highlightColor || DEFAULT_HIGHLIGHT_COLOR
-    };
-    game.setOptions({ arrowColors, analysisHighlightColors });
+    const isLichess = markingStyle === "lichess";
+    const arrowColors = isLichess
+      ? {
+          ...(options.arrowColors || {}),
+          default: TRANSPARENT_COLOR,
+          ctrl: TRANSPARENT_COLOR,
+          shift: TRANSPARENT_COLOR,
+          alt: TRANSPARENT_COLOR
+        }
+      : {
+          ...(options.arrowColors || {}),
+          default: arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default,
+          ctrl: DEFAULT_ARROW_COLORS.ctrl,
+          shift: DEFAULT_ARROW_COLORS.shift,
+          alt: DEFAULT_ARROW_COLORS.alt
+        };
+    const analysisHighlightColors = isLichess
+      ? {
+          ...(options.analysisHighlightColors || {}),
+          default: TRANSPARENT_COLOR,
+          ctrl: TRANSPARENT_COLOR,
+          shift: TRANSPARENT_COLOR,
+          alt: TRANSPARENT_COLOR
+        }
+      : {
+          ...(options.analysisHighlightColors || {}),
+          default: highlightColor || DEFAULT_HIGHLIGHT_COLORS.default,
+          ctrl: DEFAULT_HIGHLIGHT_COLORS.ctrl,
+          shift: DEFAULT_HIGHLIGHT_COLORS.shift,
+          alt: DEFAULT_HIGHLIGHT_COLORS.alt
+        };
+    const analysisHighlightOpacity = isLichess ? 0 : 0.8;
+    game.setOptions({ arrowColors, analysisHighlightColors, analysisHighlightOpacity });
 
     const markings = game.markings;
     if (markings && typeof markings.getAll === "function") {
       const current = markings.getAll();
       if (Array.isArray(current) && current.length > 0 && typeof markings.removeMany === "function" && typeof markings.addMany === "function") {
-        const snapshots = current.map((item) => ({
-          ...item,
-          data: item?.data ? { ...item.data } : item?.data
-        }));
+        const snapshots = current.map((item) => {
+          const nextData = item?.data ? { ...item.data } : item?.data;
+          if (nextData && typeof nextData === "object") {
+            nextData.opacity = analysisHighlightOpacity;
+          }
+          return { ...item, data: nextData };
+        });
         markings.removeMany(snapshots.map((item) => item.key));
         markings.addMany(snapshots);
       }
@@ -179,6 +345,7 @@
     for (const board of document.querySelectorAll("wc-chess-board, .board")) {
       if (board.game) {
         applyMarkingColorsToGame(board.game, force);
+        renderLichessMarkingsOnBoard(board);
         renderArrowNumbersOnBoard(board);
       }
     }
@@ -218,15 +385,19 @@
       boundListener = (event) => {
         if (event?.type === "RendererSet" || event?.type === "Update") {
           const opts = game.getOptions?.();
-          const { arrowColor, highlightColor } = getCustomMarkingColors();
-          const wantedArrow = arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLOR;
-          const wantedHighlight = highlightColor || DEFAULT_HIGHLIGHT_COLOR;
+          const { arrowColor, highlightColor, markingStyle } = getCustomMarkingColors();
+          const isLichess = markingStyle === "lichess";
+          const wantedArrow = isLichess ? TRANSPARENT_COLOR : (arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default);
+          const wantedHighlight = isLichess ? TRANSPARENT_COLOR : (highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
           if (opts?.arrowColors?.default !== wantedArrow || opts?.analysisHighlightColors?.default !== wantedHighlight) {
             applyMarkingColorsToGame(game, true);
           }
         }
         for (const board of document.querySelectorAll("wc-chess-board, .board")) {
-          if (board.game) renderArrowNumbersOnBoard(board);
+          if (board.game) {
+            renderLichessMarkingsOnBoard(board);
+            renderArrowNumbersOnBoard(board);
+          }
         }
         postState();
       };

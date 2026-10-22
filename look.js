@@ -99,22 +99,30 @@
     }
     const arrowColor = HEX_COLOR.test(look.arrowColor || "") ? look.arrowColor : "";
     const highlightColor = HEX_COLOR.test(look.highlightColor || "") ? look.highlightColor : "";
+    const markingStyle = look.markingStyle === "lichess" ? "lichess" : "";
     const arrowNumbers = Boolean(extras.arrowNumbers);
     const root = document.documentElement;
     if (arrowColor) root.dataset.ceArrowColor = arrowColor;
     else delete root.dataset.ceArrowColor;
     if (highlightColor) root.dataset.ceHighlightColor = highlightColor;
     else delete root.dataset.ceHighlightColor;
+    if (markingStyle) root.dataset.ceMarkingStyle = markingStyle;
+    else delete root.dataset.ceMarkingStyle;
     if (arrowNumbers) root.dataset.ceArrowNumbers = "1";
     else delete root.dataset.ceArrowNumbers;
-    window.postMessage({ source: "CHESS_ENHANCER_ISOLATED", action: "MARKING_COLORS", arrowColor, highlightColor, arrowNumbers }, location.origin);
+    window.postMessage({ source: "CHESS_ENHANCER_ISOLATED", action: "MARKING_COLORS", arrowColor, highlightColor, markingStyle, arrowNumbers }, location.origin);
     const markingsRules = [
+      `svg.ce-lichess-markings { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 24 !important; overflow: visible !important; }`,
       `svg.ce-arrow-numbers { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 25 !important; overflow: visible !important; }`,
       `svg.ce-arrow-numbers .ce-arrow-number-bg { fill: rgba(20, 20, 22, 0.88); stroke: rgba(255, 255, 255, 0.92); stroke-width: 0.55; }`,
-      `svg.ce-arrow-numbers .ce-arrow-number-text { fill: #ffffff; font: 800 3.2px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-anchor: middle; dominant-baseline: central; user-select: none; }`
+      `svg.ce-arrow-numbers .ce-arrow-number-text { fill: #ffffff; font: 800 3.2px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-anchor: middle; dominant-baseline: central; user-select: none; }`,
+      `html[data-ce-marking-style="lichess"] wc-chess-board svg.arrows, html[data-ce-marking-style="lichess"] .board svg.arrows { opacity: 0 !important; visibility: hidden !important; }`,
+      `html[data-ce-marking-style="lichess"] wc-chess-board .highlight[data-test-element="highlight"][data-type="analysis"], html[data-ce-marking-style="lichess"] .board .highlight[data-test-element="highlight"][data-type="analysis"] { opacity: 0 !important; visibility: hidden !important; }`
     ];
-    if (arrowColor) markingsRules.push(`${DEFAULT_ARROW_SELECTOR} { fill: ${arrowColor} !important; opacity: 0.8 !important; }`);
-    if (highlightColor) markingsRules.push(`${DEFAULT_HIGHLIGHT_SELECTOR} { background-color: ${highlightColor} !important; opacity: 0.8 !important; --background-color: ${highlightColor} !important; }`);
+    if (markingStyle !== "lichess") {
+      if (arrowColor) markingsRules.push(`${DEFAULT_ARROW_SELECTOR} { fill: ${arrowColor} !important; opacity: 0.8 !important; }`);
+      if (highlightColor) markingsRules.push(`${DEFAULT_HIGHLIGHT_SELECTOR} { background-color: ${highlightColor} !important; opacity: 0.8 !important; --background-color: ${highlightColor} !important; }`);
+    }
     setStyle("look-markings", markingsRules.join("\n"));
   }
 
