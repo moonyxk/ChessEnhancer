@@ -37,12 +37,24 @@
   const originalHighlightOptions = new WeakMap();
   const wrappedGames = new WeakSet();
   const arrowOrderByBoard = new WeakMap();
+  const soundRawCache = new Map();
   const soundBufferCache = new Map();
   let lastGameEndSoundAt = 0;
   let audioCtx = null;
+  let userInteracted = false;
   let boundGame = null;
   let boundListener = null;
   let lastState = "";
+
+  const markUserInteracted = () => {
+    userInteracted = true;
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  };
+  for (const evt of ["pointerdown", "keydown", "touchstart", "mousedown"]) {
+    window.addEventListener(evt, markUserInteracted, { capture: true, passive: true });
+  }
 
   const post = (message) => window.postMessage({ source: FROM_MAIN, ...message }, location.origin);
   const getGame = () => document.querySelector("wc-chess-board")?.game ?? null;
@@ -69,7 +81,14 @@
     return { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack, snapMode, liveArrows, snapArrows, arrowNumbers, extUrl };
   }
 
+  function hasUserActivation() {
+    if (userInteracted) return true;
+    const ua = navigator.userActivation;
+    return Boolean(ua && (ua.hasBeenActive || ua.isActive));
+  }
+
   function getAudioContext() {
+    if (!hasUserActivation()) return null;
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx) audioCtx = new Ctx();
@@ -80,19 +99,35 @@
     return audioCtx;
   }
 
-  function loadLichessSound(pack, file) {
+  function fetchSoundBytes(pack, file) {
     const { extUrl } = getCustomMarkingColors();
     if (!extUrl || !SOUND_PACKS.has(pack)) return Promise.resolve(null);
+    const cacheKey = `${pack}/${file}`;
+    if (!soundRawCache.has(cacheKey)) {
+      const url = `${extUrl}assets/sounds/${pack}/${file}.mp3`;
+      soundRawCache.set(
+        cacheKey,
+        fetch(url)
+          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+          .catch(() => {
+            soundRawCache.delete(cacheKey);
+            return null;
+          })
+      );
+    }
+    return soundRawCache.get(cacheKey);
+  }
+
+  function loadLichessSound(pack, file) {
+    if (!SOUND_PACKS.has(pack)) return Promise.resolve(null);
     const cacheKey = `${pack}/${file}`;
     if (!soundBufferCache.has(cacheKey)) {
       const ctx = getAudioContext();
       if (!ctx) return Promise.resolve(null);
-      const url = `${extUrl}assets/sounds/${pack}/${file}.mp3`;
       soundBufferCache.set(
         cacheKey,
-        fetch(url)
-          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
-          .then((buf) => ctx.decodeAudioData(buf))
+        fetchSoundBytes(pack, file)
+          .then((buf) => (buf ? ctx.decodeAudioData(buf.slice(0)) : null))
           .catch(() => {
             soundBufferCache.delete(cacheKey);
             return null;
@@ -125,7 +160,7 @@
   function preloadSoundPack(pack) {
     if (!SOUND_PACKS.has(pack)) return;
     for (const file of ["Move", "Capture", "Check", "GenericNotify", "LowTime", "Error", "Confirmation", "Victory", "Defeat", "Draw"]) {
-      loadLichessSound(pack, file);
+      fetchSoundBytes(pack, file);
     }
   }
 
