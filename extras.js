@@ -32,6 +32,7 @@
     arrowNumbers: false
   };
   const BOT_SCORE_STORAGE_PREFIX = "botLifetimeScore";
+  const COACH_SCORE_OPPONENT = "chess.com-coach";
   const SESSION_DEFAULT = { goal: 3, unit: "games" };
   const SESSION_UNITS = ["games", "minutes", "losses", "wins"];
   const SESSION_PRESETS = [
@@ -80,6 +81,8 @@
 
   const isGamePath = () => /^\/(game|play)(\/|$)/.test(location.pathname);
   const isBotGamePath = () => /^\/play\/computer(?:\/|$)/i.test(location.pathname);
+  const isCoachGamePath = () => /^\/play\/coach(?:\/|$)/i.test(location.pathname);
+  const isLocalScorePath = () => isBotGamePath() || isCoachGamePath();
   const isFriendsPath = () => /^\/friends\/?$/.test(location.pathname) || /^\/member\/[^/]+\/friends\/?$/.test(location.pathname);
 
   function setStyle(id, css) {
@@ -299,7 +302,7 @@
   function onGameEnded(state) {
     const counted = state.moveCount > 0 && state.result !== "*";
     const result = state.result !== "*" ? myResult(state) : null;
-    if (result && (state.moveCount > 0 || isBotGamePath())) {
+    if (result && (state.moveCount > 0 || isLocalScorePath())) {
       lifetimeAddResult(result).catch((error) => {
         console.error("ChessEnhancer: Could not save lifetime score.", error);
       });
@@ -315,7 +318,7 @@
 
   const lifetime = {
     opponent: "",
-    isBotGame: false,
+    isLocalRecord: false,
     storageKey: "",
     score: null,
     token: 0,
@@ -356,13 +359,13 @@
     }
     const link = lifetime.element;
     const href = `/games/archive/${encodeURIComponent(context.username)}?opponent=${encodeURIComponent(lifetime.opponent)}`;
-    const key = `${score.win}/${score.draw}/${score.lose}|${lifetime.isBotGame ? lifetime.storageKey : href}`;
+    const key = `${score.win}/${score.draw}/${score.lose}|${lifetime.isLocalRecord ? lifetime.storageKey : href}`;
     if (link.dataset.key === key) return;
     link.dataset.key = key;
-    if (lifetime.isBotGame) {
+    if (lifetime.isLocalRecord) {
       link.removeAttribute("href");
       link.removeAttribute("target");
-      link.title = "Bot record stored locally in this browser (wins / draws / losses)";
+      link.title = "Record stored locally in this browser (wins / draws / losses)";
     } else {
       link.href = href;
       link.target = "_blank";
@@ -385,7 +388,7 @@
     if (!settings.lifetimeScore || !isGamePath()) {
       removeLifetime();
       lifetime.opponent = "";
-      lifetime.isBotGame = false;
+      lifetime.isLocalRecord = false;
       lifetime.storageKey = "";
       lifetime.score = null;
       lifetime.token += 1;
@@ -393,30 +396,32 @@
     }
     const context = readContext();
     const me = playerUsername("bottom");
-    const opponent = playerUsername("top");
-    if (!context || !me || me.toLowerCase() !== context.username.toLowerCase() || !opponent || opponent === "Opponent" || opponent.toLowerCase() === me.toLowerCase()) {
+    const isCoachGame = isCoachGamePath();
+    const isLocalRecord = isLocalScorePath();
+    const opponent = isCoachGame ? COACH_SCORE_OPPONENT : playerUsername("top");
+    if (!context || !me || me.toLowerCase() !== context.username.toLowerCase()
+      || (!isCoachGame && (!opponent || opponent === "Opponent" || opponent.toLowerCase() === me.toLowerCase()))) {
       removeLifetime();
       lifetime.opponent = "";
-      lifetime.isBotGame = false;
+      lifetime.isLocalRecord = false;
       lifetime.storageKey = "";
       lifetime.score = null;
       lifetime.token += 1;
       return;
     }
-    const isBotGame = isBotGamePath();
-    const storageKey = isBotGame ? botScoreStorageKey(context, opponent) : "";
-    if (opponent !== lifetime.opponent || isBotGame !== lifetime.isBotGame || storageKey !== lifetime.storageKey) {
-      const failedKey = isBotGame ? storageKey : `chesscom:${opponent.toLowerCase()}`;
+    const storageKey = isLocalRecord ? botScoreStorageKey(context, opponent) : "";
+    if (opponent !== lifetime.opponent || isLocalRecord !== lifetime.isLocalRecord || storageKey !== lifetime.storageKey) {
+      const failedKey = isLocalRecord ? storageKey : `chesscom:${opponent.toLowerCase()}`;
       if (lifetime.failedKey === failedKey && Date.now() - lifetime.failedAt < 30000) return;
       lifetime.opponent = opponent;
-      lifetime.isBotGame = isBotGame;
+      lifetime.isLocalRecord = isLocalRecord;
       lifetime.storageKey = storageKey;
       lifetime.score = null;
       removeLifetime();
       const token = ++lifetime.token;
       try {
         let score;
-        if (isBotGame) {
+        if (isLocalRecord) {
           score = await loadBotScore(storageKey);
         } else {
           const info = await fetchJson(`/callback/user/popup/${encodeURIComponent(opponent)}`);
@@ -429,7 +434,7 @@
           });
         }
         if (token !== lifetime.token) return;
-        lifetime.score = isBotGame
+        lifetime.score = isLocalRecord
           ? score
           : { win: score.win ?? 0, draw: score.draw ?? 0, lose: score.lose ?? 0 };
         lifetime.failedAt = 0;
@@ -450,16 +455,21 @@
 
   async function lifetimeAddResult(result) {
     if (!settings.lifetimeScore || !result) return;
-    if (isBotGamePath()) {
+    if (isLocalScorePath()) {
       const context = readContext();
-      const opponent = playerUsername("top");
-      if (!context || !opponent || opponent.toLowerCase() === "opponent" || opponent.toLowerCase() === context.username.toLowerCase()) return;
+      const isCoachGame = isCoachGamePath();
+      const opponent = isCoachGame ? COACH_SCORE_OPPONENT : playerUsername("top");
+      if (!context || !opponent || (!isCoachGame
+        && (opponent.toLowerCase() === "opponent" || opponent.toLowerCase() === context.username.toLowerCase()))) return;
       const key = botScoreStorageKey(context, opponent);
       const score = await incrementBotScore(key, result);
-      if (settings.lifetimeScore && isBotGamePath() && playerUsername("top")?.toLowerCase() === opponent.toLowerCase()) {
+      const stillSameGame = isCoachGame
+        ? isCoachGamePath()
+        : isBotGamePath() && playerUsername("top")?.toLowerCase() === opponent.toLowerCase();
+      if (settings.lifetimeScore && stillSameGame) {
         lifetime.token += 1;
         lifetime.opponent = opponent;
-        lifetime.isBotGame = true;
+        lifetime.isLocalRecord = true;
         lifetime.storageKey = key;
         lifetime.score = score;
         lifetime.failedAt = 0;
@@ -1237,7 +1247,7 @@
   }
 
   function riskTick() {
-    if (!settings.riskFactor || !isGamePath() || isBotGamePath()) {
+    if (!settings.riskFactor || !isGamePath() || isLocalScorePath()) {
       removeRiskBadges();
       return;
     }
@@ -1328,7 +1338,7 @@
       };
       renderSession();
     }
-    if (lifetime.isBotGame && lifetime.storageKey && changes[lifetime.storageKey]) {
+    if (lifetime.isLocalRecord && lifetime.storageKey && changes[lifetime.storageKey]) {
       lifetime.token += 1;
       lifetime.score = normalizeLifetimeScore(changes[lifetime.storageKey].newValue);
       lifetime.failedAt = 0;
