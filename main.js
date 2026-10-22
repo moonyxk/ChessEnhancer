@@ -786,6 +786,17 @@
     const { arrowColor, highlightColor, arrowStyle, squareStyle } = getCustomMarkingColors();
     const isLichessArrow = arrowStyle === "lichess";
     const isLichessSquare = squareStyle === "lichess";
+    for (const nativeArrowEl of board?.querySelectorAll?.("svg.arrows, svg.arrows polygon, .arrow") || []) {
+      if (isLichessArrow) {
+        nativeArrowEl.style.setProperty("opacity", "0", "important");
+        nativeArrowEl.style.setProperty("visibility", "hidden", "important");
+        nativeArrowEl.style.setProperty("display", "none", "important");
+      } else {
+        nativeArrowEl.style.removeProperty("opacity");
+        nativeArrowEl.style.removeProperty("visibility");
+        nativeArrowEl.style.removeProperty("display");
+      }
+    }
     let svg = board?.querySelector?.(":scope > svg.ce-lichess-markings");
     if (!game || (!isLichessArrow && !isLichessSquare) || typeof game.markings?.getAll !== "function") {
       svg?.remove();
@@ -992,8 +1003,58 @@
         return origPlay(code);
       };
     }
-    if (wrappedGames.has(game)) return;
-    wrappedGames.add(game);
+
+    const markings = game.markings;
+    if (markings && !markings.__ceWrapped) {
+      markings.__ceWrapped = true;
+      const patchMarkingItem = (item) => {
+        if (!item?.data || typeof item.data !== "object") return item;
+        const { arrowStyle, squareStyle, arrowColor, highlightColor } = getCustomMarkingColors();
+        if (item.type === "arrow") {
+          if (arrowStyle === "lichess") {
+            item.data.opacity = 0;
+            item.data.color = TRANSPARENT_COLOR;
+          } else if (arrowColor && (!item.data.keyPressed || item.data.keyPressed === "none" || item.data.keyPressed === "default")) {
+            item.data.color = hexToRgba(arrowColor, 0.8);
+          }
+        } else if (item.type === "highlight") {
+          if (squareStyle === "lichess") {
+            item.data.opacity = 0;
+            item.data.color = TRANSPARENT_COLOR;
+          } else {
+            item.data.opacity = 0.8;
+            if (highlightColor && (!item.data.keyPressed || item.data.keyPressed === "none" || item.data.keyPressed === "default")) {
+              item.data.color = highlightColor;
+            }
+          }
+        }
+        return item;
+      };
+      if (typeof markings.addOne === "function") {
+        const origAddOne = markings.addOne.bind(markings);
+        markings.addOne = (item, ...rest) => origAddOne(patchMarkingItem(item), ...rest);
+      }
+      if (typeof markings.addMany === "function") {
+        const origAddMany = markings.addMany.bind(markings);
+        markings.addMany = (items, ...rest) => origAddMany(Array.isArray(items) ? items.map(patchMarkingItem) : items, ...rest);
+      }
+      if (typeof markings.toggleOne === "function") {
+        const origToggleOne = markings.toggleOne.bind(markings);
+        markings.toggleOne = (item, ...rest) => origToggleOne(patchMarkingItem(item), ...rest);
+      }
+      if (typeof markings.update === "function") {
+        const origUpdateMarkings = markings.update.bind(markings);
+        markings.update = (...args) => {
+          const res = origUpdateMarkings(...args);
+          if (Array.isArray(res?.toAdd)) res.toAdd.forEach(patchMarkingItem);
+          if (typeof markings.getAll === "function") {
+            const all = markings.getAll();
+            if (Array.isArray(all)) all.forEach(patchMarkingItem);
+          }
+          return res;
+        };
+      }
+    }
 
     const highlights = game.highlights;
     if (highlights && typeof highlights.update === "function" && !highlights.__ceWrapped) {
@@ -1014,6 +1075,8 @@
         return res;
       };
     }
+
+    wrappedGames.add(game);
   }
 
   function applyMarkingColorsToGame(game, force = false) {
