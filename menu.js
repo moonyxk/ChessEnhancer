@@ -27,7 +27,10 @@ const EXTRAS_DEFAULTS = {
   friendsScore: false,
   riskFactor: false,
   sessionMode: false,
-  rankUpSound: false
+  rankUpSound: false,
+  liveArrows: false,
+  snapArrows: false,
+  arrowNumbers: false
 };
 const ZEN_SCOPE_FIELDS = ["name", "rating", "avatar", "flag", "title", "flair", "captured"];
 const ZEN_DEFAULTS = {
@@ -433,6 +436,7 @@ details.more p { margin-top: 6px; }
 .chip button { min-height: 32px; padding: 0 12px; color: var(--text); background: none; border: 0; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .chip button:hover { background: var(--surface-2); }
 .chip button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.chip button[aria-pressed="true"] + .chip-del { border-left-color: rgb(24 32 13 / 28%); color: var(--on-accent); background: var(--accent); }
 .chip .chip-del { padding: 0 9px; border-left: 1px solid var(--line); color: var(--muted); }
 .preset-save { display: flex; gap: 8px; margin-top: 12px; }
 .preset-save input {
@@ -492,6 +496,21 @@ const MARKING_STYLE_OPTIONS = [
   ["", "Chess.com"],
   ["lichess", "Lichess.org"]
 ];
+const MOVE_HIGHLIGHT_STYLE_OPTIONS = [
+  ["", "Chess.com"],
+  ["lichess", "Lichess.org"]
+];
+const SOUND_PACK_OPTIONS = [
+  ["", "Chess.com default"],
+  ["standard", "Lichess – Standard"],
+  ["futuristic", "Lichess – Futuristic"],
+  ["lisp", "Lichess – Lisp"],
+  ["nes", "Lichess – NES"],
+  ["piano", "Lichess – Piano"],
+  ["robot", "Lichess – Robot"],
+  ["sfx", "Lichess – SFX"],
+  ["woodland", "Lichess – Woodland"]
+];
 const LOOK_COLOR_FIELDS = [
   ["arrowColor", "Default arrow color", "#ffaa00", { lichess: "#15781b" }],
   ["highlightColor", "Default square highlight", "#eb6150", { lichess: "#15781b" }]
@@ -500,12 +519,15 @@ const LOOK_COLOR_PRESETS = [
   ["chesscom", "Chess.com", { arrowColor: "#ffaa00", highlightColor: "#eb6150" }],
   ["lichess", "Lichess.org", { arrowColor: "#15781b", highlightColor: "#15781b" }]
 ];
+const COLOR_PRESET_LIMIT = 8;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const lookLabel = (id) => id.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 const lookSelect = (kind, label) => `<label class="field"><span>${label}</span><select data-look="${kind}"><option value="">Chess.com default</option>${(LOOK_CATALOG[kind] || []).map((id) => `<option value="${id}">${lookLabel(id)}</option>`).join("")}</select></label>`;
 const markingStyleSelect = () => `<label class="field"><span>Arrow &amp; square design</span><select data-look="markingStyle">${MARKING_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+const moveHighlightStyleSelect = () => `<label class="field"><span>Move &amp; premove style</span><select data-look="moveHighlightStyle">${MOVE_HIGHLIGHT_STYLE_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+const soundPackSelect = () => `<label class="field" style="margin-top: 10px"><span>Sound pack</span><select data-look="soundPack">${SOUND_PACK_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
 const lookColorField = (key, label, fallback) => `<div class="field"><span>${label}</span><div class="color-control"><input type="color" data-look-color="${key}" data-default-color="${fallback}" value="${fallback}" aria-label="${label}"><button class="btn secondary" type="button" data-look-color-reset="${key}" aria-label="Reset ${label.toLowerCase()} to default" disabled>Reset</button></div></div>`;
-const lookColorPresetsField = () => `<div class="field" style="margin-top: 10px"><span>Color presets</span><div class="chips" id="look-color-presets">${LOOK_COLOR_PRESETS.map(([id, label]) => `<span class="chip"><button type="button" data-look-color-preset="${id}">${label}</button></span>`).join("")}</div></div>`;
+const lookColorPresetsField = () => `<div class="field" style="margin-top: 10px"><span>Color presets</span><div class="chips" id="look-color-presets"></div><form class="preset-save" id="look-color-preset-form" novalidate><input name="presetName" maxlength="24" autocomplete="off" placeholder="Name for current colors" aria-label="Color preset name"><button class="btn secondary" type="submit">Save</button></form></div>`;
 const extraRow = (key, title, description, sub = false) => `<label class="switch-row${sub ? " sub" : ""}"><span>${title}<span>${description}</span></span>${switchHtml(`data-extra="${key}"`, title)}</label>`;
 const playerCard = (prefix, index, placeholder) => `
   <section class="card player" aria-label="Player ${index}">
@@ -667,12 +689,14 @@ const TEMPLATE = `
           <section class="card">
             <h3 class="card-title">Look</h3>
             <div class="fields">${LOOK_FIELDS.map(([kind, label]) => lookSelect(kind, label)).join("")}</div>
-            ${markingStyleSelect()}
+            <div class="fields">${markingStyleSelect()}${moveHighlightStyleSelect()}</div>
+            ${soundPackSelect()}
             <div class="fields">${LOOK_COLOR_FIELDS.map(([key, label, fallback]) => lookColorField(key, label, fallback)).join("")}</div>
             ${lookColorPresetsField()}
             ${extraRow("liveArrows", "Live arrows while drawing", "Previews arrows and square markings live while holding right-click.")}
+            ${extraRow("snapArrows", "Snap arrows to valid moves", "Snaps right-click arrows to queen lines and knight jumps like Lichess.")}
             ${extraRow("arrowNumbers", "Numbered arrows", "Shows the drawing order (1, 2, 3…) on board arrows.")}
-            <p class="note">Bundled themes, fonts, piece sets, boards, marking designs (Chess.com or Lichess.org), and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
+            <p class="note">Bundled themes, fonts, piece sets, boards, marking &amp; move highlight designs (Chess.com or Lichess.org), Lichess sound packs, and custom colors for default right-click arrows and square highlights. Piece sets and boards only apply to boards drawn with CSS; Chess.com's WebGL board may ignore them.</p>
           </section>
           <section class="card">
             <h3 class="card-title">Coordinates</h3>
@@ -1400,19 +1424,90 @@ for (const input of extraInputs) {
 const lookSelects = $$("[data-look]");
 const lookColorInputs = $$("[data-look-color]");
 const lookColorResets = $$("[data-look-color-reset]");
-const lookColorPresetButtons = $$("[data-look-color-preset]");
+const colorPresetList = $("#look-color-presets");
+const colorPresetForm = $("#look-color-preset-form");
+let colorPresets = [];
+let currentLookState = {};
 
-function renderLook(look) {
-  for (const select of lookSelects) {
-    const value = look?.[select.dataset.look];
-    select.value = typeof value === "string" ? value : "";
-    if (select.value !== (value || "")) select.value = "";
-  }
+function sanitizeColorPresets(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((preset) => preset && typeof preset.name === "string" && preset.name.trim() && preset.colors && typeof preset.colors === "object")
+    .slice(0, COLOR_PRESET_LIMIT)
+    .map((preset) => {
+      const colors = {};
+      for (const [key, , fallback] of LOOK_COLOR_FIELDS) {
+        const raw = preset.colors[key];
+        colors[key] = typeof raw === "string" && HEX_COLOR.test(raw) ? raw.toLowerCase() : fallback.toLowerCase();
+      }
+      return { name: preset.name.trim().slice(0, 24), colors };
+    });
+}
+
+function getEffectiveLookColors(look = currentLookState) {
   const style = look?.markingStyle || "";
   const effectiveColors = {};
   for (const input of lookColorInputs) {
     const key = input.dataset.lookColor;
     const raw = look?.[key];
+    const hasCustom = typeof raw === "string" && HEX_COLOR.test(raw);
+    const fieldDef = LOOK_COLOR_FIELDS.find(([fieldKey]) => fieldKey === key);
+    const fallback = (fieldDef?.[3]?.[style] || input.dataset.defaultColor).toLowerCase();
+    effectiveColors[key] = hasCustom ? raw.toLowerCase() : fallback;
+  }
+  return effectiveColors;
+}
+
+function renderColorPresets(effectiveColors = getEffectiveLookColors()) {
+  colorPresetList.replaceChildren();
+  const addChip = (label, applyKey, colors, deleteIndex) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = label;
+    apply.dataset.applyColorPreset = applyKey;
+    const active = Object.entries(colors).every(([key, val]) => effectiveColors[key] === val.toLowerCase());
+    apply.setAttribute("aria-pressed", String(active));
+    chip.append(apply);
+    if (deleteIndex !== undefined) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "chip-del";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Delete color preset ${label}`);
+      remove.dataset.deleteColorPreset = String(deleteIndex);
+      chip.append(remove);
+    }
+    colorPresetList.append(chip);
+  };
+  LOOK_COLOR_PRESETS.forEach(([id, label, colors]) => addChip(label, `b:${id}`, colors));
+  colorPresets.forEach((preset, index) => addChip(preset.name, `c:${index}`, preset.colors, index));
+}
+
+async function saveColorPresets(next, message) {
+  try {
+    await chrome.storage.local.set({ colorPresets: next });
+    colorPresets = next;
+    renderColorPresets();
+    notify(message);
+  } catch (error) {
+    notify("Could not save color presets.", true);
+  }
+}
+
+function renderLook(look) {
+  currentLookState = look && typeof look === "object" ? look : {};
+  for (const select of lookSelects) {
+    const value = currentLookState[select.dataset.look];
+    select.value = typeof value === "string" ? value : "";
+    if (select.value !== (value || "")) select.value = "";
+  }
+  const style = currentLookState.markingStyle || "";
+  const effectiveColors = {};
+  for (const input of lookColorInputs) {
+    const key = input.dataset.lookColor;
+    const raw = currentLookState[key];
     const hasCustom = typeof raw === "string" && HEX_COLOR.test(raw);
     const fieldDef = LOOK_COLOR_FIELDS.find(([fieldKey]) => fieldKey === key);
     const fallback = (fieldDef?.[3]?.[style] || input.dataset.defaultColor).toLowerCase();
@@ -1422,12 +1517,7 @@ function renderLook(look) {
     const resetBtn = $(`[data-look-color-reset="${key}"]`);
     if (resetBtn) resetBtn.disabled = !hasCustom;
   }
-  for (const button of lookColorPresetButtons) {
-    const preset = LOOK_COLOR_PRESETS.find(([id]) => id === button.dataset.lookColorPreset);
-    const colors = preset?.[2] || {};
-    const active = Object.entries(colors).every(([key, val]) => effectiveColors[key] === val.toLowerCase());
-    button.setAttribute("aria-pressed", String(active));
-  }
+  renderColorPresets(effectiveColors);
 }
 
 for (const select of lookSelects) {
@@ -1477,34 +1567,74 @@ for (const button of lookColorResets) {
   });
 }
 
-for (const button of lookColorPresetButtons) {
-  button.addEventListener("click", async () => {
-    const preset = LOOK_COLOR_PRESETS.find(([id]) => id === button.dataset.lookColorPreset);
-    if (!preset) return;
-    const [id, label, colors] = preset;
-    try {
-      const saved = await chrome.storage.local.get("look");
-      const nextLook = { ...saved.look };
-      const style = nextLook.markingStyle || "";
-      if ((id === "chesscom" && !style) || (id === "lichess" && style === "lichess")) {
-        for (const [key] of LOOK_COLOR_FIELDS) delete nextLook[key];
-      } else {
-        Object.assign(nextLook, colors);
-      }
-      await chrome.storage.local.set({ look: nextLook });
-      renderLook(nextLook);
-      notify(`${label} colors applied.`);
-    } catch (error) {
-      notify("Could not save setting.", true);
+colorPresetList.addEventListener("click", async (event) => {
+  const remove = event.target.closest("[data-delete-color-preset]");
+  if (remove) {
+    saveColorPresets(colorPresets.filter((_, index) => index !== Number(remove.dataset.deleteColorPreset)), "Color preset deleted.");
+    return;
+  }
+  const apply = event.target.closest("[data-apply-color-preset]");
+  if (!apply) return;
+  const key = apply.dataset.applyColorPreset || "";
+  let id = "";
+  let label = "";
+  let colors = null;
+  if (key.startsWith("b:")) {
+    const builtin = LOOK_COLOR_PRESETS.find(([presetId]) => presetId === key.slice(2));
+    if (builtin) [id, label, colors] = builtin;
+  } else if (key.startsWith("c:")) {
+    const custom = colorPresets[Number(key.slice(2))];
+    if (custom) {
+      label = custom.name;
+      colors = custom.colors;
     }
-  });
-}
+  }
+  if (!colors) return;
+  try {
+    const saved = await chrome.storage.local.get("look");
+    const nextLook = { ...saved.look };
+    const style = nextLook.markingStyle || "";
+    if ((id === "chesscom" && !style) || (id === "lichess" && style === "lichess")) {
+      for (const [fieldKey] of LOOK_COLOR_FIELDS) delete nextLook[fieldKey];
+    } else {
+      Object.assign(nextLook, colors);
+    }
+    await chrome.storage.local.set({ look: nextLook });
+    renderLook(nextLook);
+    notify(`${label} colors applied.`);
+  } catch (error) {
+    notify("Could not save setting.", true);
+  }
+});
+
+colorPresetForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = colorPresetForm.elements.namedItem("presetName");
+  const name = input.value.trim().slice(0, 24);
+  if (!name) {
+    notify("Enter a name for the color preset.", true);
+    input.focus();
+    return;
+  }
+  const colors = getEffectiveLookColors();
+  const existing = colorPresets.findIndex((preset) => preset.name.toLowerCase() === name.toLowerCase());
+  if (existing < 0 && colorPresets.length >= COLOR_PRESET_LIMIT) {
+    notify(`You can keep up to ${COLOR_PRESET_LIMIT} color presets. Delete one first.`, true);
+    return;
+  }
+  const next = colorPresets.slice();
+  if (existing >= 0) next[existing] = { name, colors };
+  else next.push({ name, colors });
+  input.value = "";
+  saveColorPresets(sanitizeColorPresets(next), existing >= 0 ? "Color preset updated." : "Color preset saved.");
+});
 
 /* ---------- Loading and synchronization ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
-  const saved = await chrome.storage.local.get(["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS]);
+  const saved = await chrome.storage.local.get(["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", ...DAILY_LIMIT_KEYS]);
   renderExtras(saved.extras);
+  colorPresets = sanitizeColorPresets(saved.colorPresets);
   renderLook(saved.look);
   zenPresets = sanitizeZenPresets(saved.zenPresets);
   renderZenPresets();
@@ -1527,7 +1657,7 @@ async function loadAll({ includeNames = true } = {}) {
 let reloadTimer;
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const relevant = ["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "rankHistory", ...DAILY_LIMIT_KEYS];
+  const relevant = ["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", ...DAILY_LIMIT_KEYS];
   if (!relevant.some((key) => changes[key])) return;
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {

@@ -100,27 +100,53 @@
     const arrowColor = HEX_COLOR.test(look.arrowColor || "") ? look.arrowColor : "";
     const highlightColor = HEX_COLOR.test(look.highlightColor || "") ? look.highlightColor : "";
     const markingStyle = look.markingStyle === "lichess" ? "lichess" : "";
+    const moveHighlightStyle = look.moveHighlightStyle === "lichess" ? "lichess" : "";
+    const soundPack = typeof look.soundPack === "string" ? look.soundPack : "";
     const liveArrows = Boolean(extras.liveArrows);
+    const snapArrows = Boolean(extras.snapArrows);
     const arrowNumbers = Boolean(extras.arrowNumbers);
+    const extUrl = chrome.runtime.getURL("");
     const root = document.documentElement;
+    root.dataset.ceExtUrl = extUrl;
     if (arrowColor) root.dataset.ceArrowColor = arrowColor;
     else delete root.dataset.ceArrowColor;
     if (highlightColor) root.dataset.ceHighlightColor = highlightColor;
     else delete root.dataset.ceHighlightColor;
     if (markingStyle) root.dataset.ceMarkingStyle = markingStyle;
     else delete root.dataset.ceMarkingStyle;
+    if (moveHighlightStyle) root.dataset.ceMoveHighlightStyle = moveHighlightStyle;
+    else delete root.dataset.ceMoveHighlightStyle;
+    if (soundPack) root.dataset.ceSoundPack = soundPack;
+    else delete root.dataset.ceSoundPack;
     if (liveArrows) root.dataset.ceLiveArrows = "1";
     else delete root.dataset.ceLiveArrows;
+    if (snapArrows) root.dataset.ceSnapArrows = "1";
+    else delete root.dataset.ceSnapArrows;
     if (arrowNumbers) root.dataset.ceArrowNumbers = "1";
     else delete root.dataset.ceArrowNumbers;
-    window.postMessage({ source: "CHESS_ENHANCER_ISOLATED", action: "MARKING_COLORS", arrowColor, highlightColor, markingStyle, liveArrows, arrowNumbers }, location.origin);
+    window.postMessage({
+      source: "CHESS_ENHANCER_ISOLATED",
+      action: "MARKING_COLORS",
+      arrowColor,
+      highlightColor,
+      markingStyle,
+      moveHighlightStyle,
+      soundPack,
+      liveArrows,
+      snapArrows,
+      arrowNumbers,
+      extUrl
+    }, location.origin);
     const markingsRules = [
       `svg.ce-lichess-markings, svg.ce-live-marking { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 24 !important; overflow: visible !important; }`,
       `svg.ce-arrow-numbers { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 25 !important; overflow: visible !important; }`,
       `svg.ce-arrow-numbers .ce-arrow-number-bg { fill: rgba(20, 20, 22, 0.88); stroke: rgba(255, 255, 255, 0.92); stroke-width: 0.55; }`,
       `svg.ce-arrow-numbers .ce-arrow-number-text { fill: #ffffff; font: 800 3.2px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-anchor: middle; dominant-baseline: central; user-select: none; }`,
       `html[data-ce-marking-style="lichess"] wc-chess-board svg.arrows, html[data-ce-marking-style="lichess"] .board svg.arrows { opacity: 0 !important; visibility: hidden !important; }`,
-      `html[data-ce-marking-style="lichess"] wc-chess-board .highlight[data-test-element="highlight"][data-type="analysis"], html[data-ce-marking-style="lichess"] .board .highlight[data-test-element="highlight"][data-type="analysis"] { opacity: 0 !important; visibility: hidden !important; }`
+      `html[data-ce-marking-style="lichess"] wc-chess-board .highlight[data-test-element="highlight"][data-type="analysis"], html[data-ce-marking-style="lichess"] .board .highlight[data-test-element="highlight"][data-type="analysis"] { opacity: 0 !important; visibility: hidden !important; }`,
+      `html[data-ce-move-highlight-style="lichess"] wc-chess-board .highlight[data-type="move"], html[data-ce-move-highlight-style="lichess"] .board .highlight[data-type="move"] { background-color: #9bc700 !important; opacity: 0.41 !important; --background-color: #9bc700 !important; --opacity: 0.41 !important; }`,
+      `html[data-ce-move-highlight-style="lichess"] wc-chess-board .highlight[data-type="SelectionHiglight"], html[data-ce-move-highlight-style="lichess"] .board .highlight[data-type="SelectionHiglight"] { background-color: #14551e !important; opacity: 0.5 !important; --background-color: #14551e !important; --opacity: 0.5 !important; }`,
+      `html[data-ce-move-highlight-style="lichess"] wc-chess-board .highlight[data-type="premove"], html[data-ce-move-highlight-style="lichess"] .board .highlight[data-type="premove"] { background-color: #141e55 !important; opacity: 0.5 !important; --background-color: #141e55 !important; --opacity: 0.5 !important; }`
     ];
     if (markingStyle !== "lichess") {
       if (arrowColor) markingsRules.push(`${DEFAULT_ARROW_SELECTOR} { fill: ${arrowColor} !important; opacity: 0.8 !important; }`);

@@ -25,10 +25,20 @@
     ctrl: "#882020",
     alt: "#003088"
   };
+  const LICHESS_MOVE_HIGHLIGHTS = {
+    move: { color: "#9bc700", opacity: 0.41 },
+    SelectionHiglight: { color: "#14551e", opacity: 0.5 },
+    premove: { color: "#141e55", opacity: 0.5 }
+  };
+  const SOUND_PACKS = new Set(["standard", "futuristic", "lisp", "nes", "piano", "robot", "sfx", "woodland"]);
   const TRANSPARENT_COLOR = "rgba(0, 0, 0, 0)";
   const SVG_NS = "http://www.w3.org/2000/svg";
   const appliedColors = new WeakMap();
+  const originalHighlightOptions = new WeakMap();
+  const wrappedGames = new WeakSet();
   const arrowOrderByBoard = new WeakMap();
+  const soundBufferCache = new Map();
+  let audioCtx = null;
   let boundGame = null;
   let boundListener = null;
   let lastState = "";
@@ -48,9 +58,142 @@
     const arrowColor = HEX_COLOR.test(data?.ceArrowColor || "") ? data.ceArrowColor.toLowerCase() : "";
     const highlightColor = HEX_COLOR.test(data?.ceHighlightColor || "") ? data.ceHighlightColor.toLowerCase() : "";
     const markingStyle = data?.ceMarkingStyle === "lichess" ? "lichess" : "";
+    const moveHighlightStyle = data?.ceMoveHighlightStyle === "lichess" ? "lichess" : "";
+    const soundPack = SOUND_PACKS.has(data?.ceSoundPack || "") ? data.ceSoundPack : "";
     const liveArrows = data?.ceLiveArrows === "1";
+    const snapArrows = data?.ceSnapArrows === "1";
     const arrowNumbers = data?.ceArrowNumbers === "1";
-    return { arrowColor, highlightColor, markingStyle, liveArrows, arrowNumbers };
+    const extUrl = data?.ceExtUrl || "";
+    return { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack, liveArrows, snapArrows, arrowNumbers, extUrl };
+  }
+
+  function getAudioContext() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function loadLichessSound(pack, file) {
+    const { extUrl } = getCustomMarkingColors();
+    if (!extUrl || !SOUND_PACKS.has(pack)) return Promise.resolve(null);
+    const cacheKey = `${pack}/${file}`;
+    if (!soundBufferCache.has(cacheKey)) {
+      const ctx = getAudioContext();
+      if (!ctx) return Promise.resolve(null);
+      const url = `${extUrl}assets/sounds/${pack}/${file}.mp3`;
+      soundBufferCache.set(
+        cacheKey,
+        fetch(url)
+          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+          .then((buf) => ctx.decodeAudioData(buf))
+          .catch(() => {
+            soundBufferCache.delete(cacheKey);
+            return null;
+          })
+      );
+    }
+    return soundBufferCache.get(cacheKey);
+  }
+
+  function playLichessFile(pack, file, volume = 0.85) {
+    if (!SOUND_PACKS.has(pack)) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    loadLichessSound(pack, file).then((buffer) => {
+      if (!buffer) return;
+      try {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        gain.gain.value = volume;
+        source.buffer = buffer;
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0);
+      } catch {
+        // Ignore playback errors when context is locked
+      }
+    });
+  }
+
+  function preloadSoundPack(pack) {
+    if (!SOUND_PACKS.has(pack)) return;
+    for (const file of ["Move", "Capture", "Check", "GenericNotify", "LowTime", "Error", "Confirmation", "Victory", "Defeat", "Draw"]) {
+      loadLichessSound(pack, file);
+    }
+  }
+
+  function playLichessForChesscomCode(code, game) {
+    const { soundPack } = getCustomMarkingColors();
+    if (!soundPack) return false;
+    switch (code) {
+      case "move-self":
+      case "move-opponent":
+      case "castle":
+      case "promote":
+        playLichessFile(soundPack, "Move");
+        return true;
+      case "capture":
+        playLichessFile(soundPack, "Capture");
+        return true;
+      case "move-check": {
+        const node = game?.getSelectedNode?.();
+        const isCap = Boolean(node && (node.san?.includes("x") || (typeof node.flags === "number" && (node.flags & 1) === 1)));
+        playLichessFile(soundPack, isCap ? "Capture" : "Move");
+        playLichessFile(soundPack, "Check");
+        return true;
+      }
+      case "premove":
+        playLichessFile(soundPack, "Confirmation", 0.65);
+        return true;
+      case "illegal":
+        playLichessFile(soundPack, "Error");
+        return true;
+      case "tenseconds":
+        playLichessFile(soundPack, "LowTime");
+        return true;
+      case "game-start":
+      case "notify":
+        playLichessFile(soundPack, "GenericNotify");
+        return true;
+      case "game-end": {
+        const headers = game?.getHeaders?.() ?? {};
+        const result = game?.getResult?.() ?? headers.Result ?? "";
+        const playingAs = game?.getPlayingAs?.();
+        if (result === "1/2-1/2") {
+          playLichessFile(soundPack, "Draw");
+        } else if ((result === "1-0" && playingAs === 1) || (result === "0-1" && playingAs === 2)) {
+          playLichessFile(soundPack, "Victory");
+        } else if ((result === "1-0" && playingAs === 2) || (result === "0-1" && playingAs === 1)) {
+          playLichessFile(soundPack, "Defeat");
+        } else {
+          playLichessFile(soundPack, "GenericNotify");
+        }
+        return true;
+      }
+      default:
+        playLichessFile(soundPack, "GenericNotify");
+        return true;
+    }
+  }
+
+  function syncHowlerMute() {
+    const { soundPack } = getCustomMarkingColors();
+    const howler = window.Howler;
+    if (!howler || typeof howler.mute !== "function") return;
+    if (soundPack) {
+      if (!howler.__ceMutedByEnhancer) {
+        howler.__ceMutedByEnhancer = true;
+        howler.mute(true);
+      }
+    } else if (howler.__ceMutedByEnhancer) {
+      howler.__ceMutedByEnhancer = false;
+      howler.mute(false);
+    }
   }
 
   let liveDrawState = null;
@@ -141,6 +284,45 @@
     const file = flipped ? 8 - col : col + 1;
     const rank = flipped ? row + 1 : 8 - row;
     return `${String.fromCharCode(96 + file)}${rank}`;
+  }
+
+  function squareCenterClientPoint(board, square) {
+    const rect = board?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    const flipped = Boolean(board.game?.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const center = squareCenter(square, flipped);
+    if (!center) return null;
+    return {
+      x: rect.left + (center.x / 100) * rect.width,
+      y: rect.top + (center.y / 100) * rect.height
+    };
+  }
+
+  function getSnappedSquareAtClientPoint(board, orig, clientX, clientY) {
+    if (typeof orig !== "string" || orig.length !== 2) return null;
+    const origFile = orig.charCodeAt(0) - 96;
+    const origRank = Number.parseInt(orig[1], 10);
+    if (origFile < 1 || origFile > 8 || origRank < 1 || origRank > 8) return null;
+    let bestSq = orig;
+    let bestDist = Infinity;
+    for (let file = 1; file <= 8; file += 1) {
+      for (let rank = 1; rank <= 8; rank += 1) {
+        const df = Math.abs(origFile - file);
+        const dr = Math.abs(origRank - rank);
+        const isQueenOrSame = df === 0 || dr === 0 || df === dr;
+        const isKnight = (df === 1 && dr === 2) || (df === 2 && dr === 1);
+        if (!isQueenOrSame && !isKnight) continue;
+        const sq = `${String.fromCharCode(96 + file)}${rank}`;
+        const pt = squareCenterClientPoint(board, sq);
+        if (!pt) continue;
+        const dist = (pt.x - clientX) ** 2 + (pt.y - clientY) ** 2;
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestSq = sq;
+        }
+      }
+    }
+    return bestSq;
   }
 
   function renderLiveMarking() {
@@ -251,13 +433,14 @@
   }
 
   window.addEventListener("pointerdown", (event) => {
+    getAudioContext();
     if (event.button === 0 && liveDrawState) {
       clearLiveMarking();
       return;
     }
     if (event.button !== 2) return;
-    const { liveArrows } = getCustomMarkingColors();
-    if (!liveArrows) return;
+    const { liveArrows, snapArrows } = getCustomMarkingColors();
+    if (!liveArrows && !snapArrows) return;
     const board = event.target?.closest?.("wc-chess-board, .board");
     if (!board?.game) return;
     const opts = board.game.getOptions?.();
@@ -268,6 +451,7 @@
       board,
       orig,
       curSq: orig,
+      canSnap: Boolean(snapArrows),
       keyPressed: eventModifierKey(event)
     };
     renderLiveMarking();
@@ -279,7 +463,13 @@
       clearLiveMarking();
       return;
     }
-    const sq = squareAtClientPoint(liveDrawState.board, event.clientX, event.clientY);
+    const rawSq = squareAtClientPoint(liveDrawState.board, event.clientX, event.clientY);
+    if (!rawSq) liveDrawState.canSnap = false;
+    const { snapArrows } = getCustomMarkingColors();
+    const shouldSnap = Boolean(snapArrows && liveDrawState.canSnap && rawSq);
+    const sq = shouldSnap
+      ? getSnappedSquareAtClientPoint(liveDrawState.board, liveDrawState.orig, event.clientX, event.clientY)
+      : rawSq;
     const keyPressed = eventModifierKey(event);
     if (sq === liveDrawState.curSq && keyPressed === liveDrawState.keyPressed) return;
     liveDrawState.curSq = sq;
@@ -287,8 +477,26 @@
     renderLiveMarking();
   }, true);
 
-  window.addEventListener("pointerup", () => {
-    if (liveDrawState) clearLiveMarking();
+  window.addEventListener("pointerup", (event) => {
+    if (!liveDrawState) return;
+    const { board, orig, canSnap } = liveDrawState;
+    const { snapArrows } = getCustomMarkingColors();
+    if (event.button === 2 && snapArrows && canSnap && board && orig) {
+      const rawSq = squareAtClientPoint(board, event.clientX, event.clientY);
+      if (rawSq) {
+        const snappedSq = getSnappedSquareAtClientPoint(board, orig, event.clientX, event.clientY);
+        const pt = snappedSq ? squareCenterClientPoint(board, snappedSq) : null;
+        if (pt) {
+          try {
+            Object.defineProperty(event, "clientX", { value: Math.round(pt.x), configurable: true });
+            Object.defineProperty(event, "clientY", { value: Math.round(pt.y), configurable: true });
+          } catch {
+            // Ignore if browser disallows property override
+          }
+        }
+      }
+    }
+    clearLiveMarking();
   }, true);
 
   window.addEventListener("pointercancel", () => {
@@ -529,15 +737,72 @@
     }
   }
 
+  function wrapGameInstance(game) {
+    if (!game) return;
+    const soundsInstance = game.getSoundsInstance?.();
+    if (soundsInstance && typeof soundsInstance.play === "function" && !soundsInstance.__ceWrapped) {
+      const origPlay = soundsInstance.play.bind(soundsInstance);
+      soundsInstance.__ceWrapped = true;
+      soundsInstance.play = (code) => {
+        if (playLichessForChesscomCode(code, game)) return true;
+        return origPlay(code);
+      };
+    }
+    if (wrappedGames.has(game)) return;
+    wrappedGames.add(game);
+
+    const highlights = game.highlights;
+    if (highlights && typeof highlights.update === "function" && !highlights.__ceWrapped) {
+      const origUpdate = highlights.update.bind(highlights);
+      highlights.__ceWrapped = true;
+      highlights.update = (...args) => {
+        const res = origUpdate(...args);
+        if (getCustomMarkingColors().moveHighlightStyle === "lichess") {
+          const all = typeof highlights.getAll === "function" ? highlights.getAll() : [];
+          for (const item of [...all, ...(res?.toAdd || [])]) {
+            const ov = LICHESS_MOVE_HIGHLIGHTS[item?.data?.type];
+            if (ov) {
+              item.data.color = ov.color;
+              item.data.opacity = ov.opacity;
+            }
+          }
+        }
+        return res;
+      };
+    }
+  }
+
   function applyMarkingColorsToGame(game, force = false) {
     if (!game || typeof game.getOptions !== "function" || typeof game.setOptions !== "function") return;
-    const { arrowColor, highlightColor, markingStyle } = getCustomMarkingColors();
+    wrapGameInstance(game);
+    const { arrowColor, highlightColor, markingStyle, moveHighlightStyle, soundPack } = getCustomMarkingColors();
+    if (soundPack) preloadSoundPack(soundPack);
+    syncHowlerMute();
     const prev = appliedColors.get(game);
-    if (!force && prev && prev.arrowColor === arrowColor && prev.highlightColor === highlightColor && prev.markingStyle === markingStyle) return;
-    appliedColors.set(game, { arrowColor, highlightColor, markingStyle });
+    if (
+      !force &&
+      prev &&
+      prev.arrowColor === arrowColor &&
+      prev.highlightColor === highlightColor &&
+      prev.markingStyle === markingStyle &&
+      prev.moveHighlightStyle === moveHighlightStyle
+    ) {
+      return;
+    }
+    appliedColors.set(game, { arrowColor, highlightColor, markingStyle, moveHighlightStyle });
 
     const options = game.getOptions() || {};
+    if (!originalHighlightOptions.has(game)) {
+      originalHighlightOptions.set(game, {
+        highlightColor: options.highlightColor,
+        highlightOpacity: options.highlightOpacity,
+        premoveHighlightColor: options.premoveHighlightColor,
+        premoveHighlightOpacity: options.premoveHighlightOpacity
+      });
+    }
+    const origHi = originalHighlightOptions.get(game);
     const isLichess = markingStyle === "lichess";
+    const isLichessMoveHi = moveHighlightStyle === "lichess";
     const arrowColors = isLichess
       ? {
           ...(options.arrowColors || {}),
@@ -569,7 +834,24 @@
           alt: DEFAULT_HIGHLIGHT_COLORS.alt
         };
     const analysisHighlightOpacity = isLichess ? 0 : 0.8;
-    game.setOptions({ arrowColors, analysisHighlightColors, analysisHighlightOpacity });
+    const nextOptions = {
+      arrowColors,
+      analysisHighlightColors,
+      analysisHighlightOpacity,
+      highlightColor: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.move.color : origHi.highlightColor,
+      highlightOpacity: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.move.opacity : origHi.highlightOpacity,
+      premoveHighlightColor: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.premove.color : origHi.premoveHighlightColor,
+      premoveHighlightOpacity: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.premove.opacity : origHi.premoveHighlightOpacity
+    };
+    game.setOptions(nextOptions);
+
+    if (prev && prev.moveHighlightStyle !== moveHighlightStyle) {
+      try {
+        game.run?.({ type: "DummyHighlightInitEventName", data: {} });
+      } catch {
+        // Ignore if game.run is unavailable
+      }
+    }
 
     const markings = game.markings;
     if (markings && typeof markings.getAll === "function") {
@@ -589,7 +871,10 @@
   }
 
   function syncAllBoardColors(force = false) {
-    if (!getCustomMarkingColors().liveArrows && liveDrawState) clearLiveMarking();
+    const { liveArrows, snapArrows, soundPack } = getCustomMarkingColors();
+    if (!liveArrows && !snapArrows && liveDrawState) clearLiveMarking();
+    if (soundPack) preloadSoundPack(soundPack);
+    syncHowlerMute();
     for (const board of document.querySelectorAll("wc-chess-board, .board")) {
       if (board.game) {
         applyMarkingColorsToGame(board.game, force);
@@ -618,7 +903,16 @@
     const state = readState(boundGame);
     const serialized = JSON.stringify(state);
     if (!force && serialized === lastState) return;
+    const prevMoveCount = lastState ? (JSON.parse(lastState).moveCount || 0) : 0;
+    const wasGameOver = lastState ? Boolean(JSON.parse(lastState).isGameOver) : false;
     lastState = serialized;
+    if (getCustomMarkingColors().soundPack) {
+      if (!wasGameOver && state.isGameOver && state.moveCount > 0) {
+        playLichessForChesscomCode("game-end", boundGame);
+      } else if (prevMoveCount === 0 && state.moveCount === 0 && !state.isGameOver && !wasGameOver && boundGame) {
+        // Initial load
+      }
+    }
     post({ type: "GAME_STATE", state });
   }
 
@@ -630,15 +924,32 @@
     boundGame = game;
     boundListener = null;
     if (game && typeof game.onAll === "function") {
+      wrapGameInstance(game);
       boundListener = (event) => {
+        wrapGameInstance(game);
+        if (event?.type === "CreateGame" && getCustomMarkingColors().soundPack) {
+          playLichessForChesscomCode("game-start", game);
+        }
         if (event?.type === "RendererSet" || event?.type === "Update") {
           const opts = game.getOptions?.();
-          const { arrowColor, highlightColor, markingStyle } = getCustomMarkingColors();
+          const { arrowColor, highlightColor, markingStyle, moveHighlightStyle } = getCustomMarkingColors();
           const isLichess = markingStyle === "lichess";
+          const isLichessMoveHi = moveHighlightStyle === "lichess";
           const wantedArrow = isLichess ? TRANSPARENT_COLOR : (arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default);
           const wantedHighlight = isLichess ? TRANSPARENT_COLOR : (highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
-          if (opts?.arrowColors?.default !== wantedArrow || opts?.analysisHighlightColors?.default !== wantedHighlight) {
+          if (
+            opts?.arrowColors?.default !== wantedArrow ||
+            opts?.analysisHighlightColors?.default !== wantedHighlight ||
+            (isLichessMoveHi && opts?.premoveHighlightColor !== LICHESS_MOVE_HIGHLIGHTS.premove.color)
+          ) {
             applyMarkingColorsToGame(game, true);
+          }
+          if (event?.type === "RendererSet" && isLichessMoveHi) {
+            try {
+              game.run?.({ type: "DummyHighlightInitEventName", data: {} });
+            } catch {
+              // Ignore
+            }
           }
         }
         for (const board of document.querySelectorAll("wc-chess-board, .board")) {
