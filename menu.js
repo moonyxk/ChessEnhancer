@@ -23,7 +23,6 @@ const EXTRAS_DEFAULTS = {
   coordsEach: false,
   coordsFaded: false,
   fullHeightBoard: false,
-  hideClutter: false,
   friendsScore: false,
   riskFactor: false,
   sessionMode: false,
@@ -681,10 +680,6 @@ const TEMPLATE = `
             <button class="btn secondary" type="submit">Save</button>
           </form>
           <p class="note">Saved presets store the current ZEN options, including replacement names, locally.</p>
-        </section>
-        <section class="card" style="margin-top: 12px">
-          <h3 class="card-title">Distractions</h3>
-          ${extraRow("hideClutter", "Hide page clutter", "Hides ads, coach speech bubbles, and post-game upgrade prompts.")}
         </section>
       </section>
 

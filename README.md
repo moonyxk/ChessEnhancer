@@ -99,14 +99,13 @@ The **Rank history** list in the Tier / Rank card on **Overview** shows your las
 
 In **Limit**, you can see how many games have been started today and set a limit of **1** or more (default: **3**, with no maximum); enter **0** to disable the limit. Use **Game limit enabled** to turn blocking on or off at any time; when disabled, ChessEnhancer continues counting but does not block games. ChessEnhancer counts clicks on detected start options for new games, rematches, and quick games; games started automatically by **Session mode** are also counted. The counter is shared across all chess.com tabs in this browser. Once the active limit is reached, detected start buttons are disabled and quick-game links are hidden. The counter resets daily based on the browser's local date. The counter and limit are stored only in this browser's `chrome.storage.local`. A click on a start option is counted; ChessEnhancer does not verify that chess.com actually loaded the game. The toolbar icon shows a badge with the games left today (hidden while the limit is disabled; it refreshes whenever the counter changes), a short notice appears when one game is left and when the limit is reached, and the counter is also re-read right after local midnight on open pages.
 
-## Extra features (Overview, Comfort, ZEN, and Limit)
+## Extra features (Overview, Comfort, and Limit)
 
 All switches are off by default and are stored in `chrome.storage.local` under `extras`.
 
 - **Overview:** Lifetime score against your opponent, including Chess.com bots. Bot scores are saved locally per account and bot.
 - **Overview → Risk factor:** Reads your opponent's last 15 public games (Chess.com public API, host permission `https://api.chess.com/pub/player/*`) and shows a 0–100% risk badge after their flag and flair: 0–15% green, 16–70% yellow, 71–100% red. The heuristic uses very high accuracy (reviewed games), unusually even move times, wins against much higher-rated players, win rate, rating gain, and fair-play account closures. It is an estimate, not proof; with fewer than 5 games it shows `?`. Results are cached locally for 2 hours and not shown against bots.
 - **Comfort:** Lichess review and your rating on the Friends page.
-- **ZEN → Distractions:** Hide distracting elements.
 - **Limit → Session mode:** Set a goal in games, wins, minutes, or losses and view a summary.
 
 Note: **Lichess review** sends the game's PGN to `lichess.org` only when you click the button (host permission: `https://lichess.org/api/import`). Lifetime score for non-bot opponents and Friends score use Chess.com endpoints. Bot results are counted when a game ends while Lifetime Score is enabled and stored in this browser's `chrome.storage.local`; earlier bot games are not imported. `main.js` runs in the page world and reads only the game state and PGN.

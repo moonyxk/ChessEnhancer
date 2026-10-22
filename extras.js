@@ -23,7 +23,6 @@
     coordsEach: false,
     coordsFaded: false,
     fullHeightBoard: false,
-    hideClutter: false,
     friendsScore: false,
     riskFactor: false,
     sessionMode: false,
@@ -1265,8 +1264,7 @@
     lichessReview: ["lichess", LICHESS_CSS],
     sessionMode: ["sessionstyle", SESSION_CSS],
     friendsScore: ["friends", ".ce-my-score-row { border-left: 3px solid #81b64c !important; background-color: rgb(129 182 76 / 15%) !important; }"],
-    riskFactor: ["risk", RISK_CSS],
-    hideClutter: ["clutter", `.game-over-coach-speech-component, .game-over-ad-container-component, .game-over-ad-sidecar-component, .evaluation-upgrade, [data-cy="game-over-ad-container"], #board-layout-ad { display: none !important; }`]
+    riskFactor: ["risk", RISK_CSS]
   };
   const TOAST_CSS = `#ce-x-toast { position: fixed; bottom: 24px; left: 50%; z-index: 10002; padding: 10px 16px; border-radius: 8px; color: #fff; background: #262421; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); font: 14px system-ui, sans-serif; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity 0.2s; } #ce-x-toast[data-show="true"] { opacity: 1; }`;
 
