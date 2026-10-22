@@ -71,8 +71,7 @@
     const params = new URLSearchParams(location.search);
     const tab = params.get("tab") || "";
     if (/^(?:analysis|review)$/i.test(tab)) return true;
-    if (/^\/(?:game|live)(?:\/|$)/i.test(location.pathname) && /\/(?:analysis|review)(?:\/|$)/i.test(location.pathname)) return true;
-    return Boolean(document.querySelector(".analysis-view, .game-review-view, [data-cy='analysis-tab-button'].selected, .board-tab-item-underlined[data-tab='analysis'], .board-tab-item-underlined[data-tab='review']"));
+    return /^\/(?:game|live)(?:\/|$)/i.test(location.pathname) && /\/(?:analysis|review)(?:\/|$)/i.test(location.pathname);
   }
 
   function getCustomMarkingColors() {
@@ -1107,7 +1106,17 @@
         const snapshots = current.map((item) => {
           const nextData = item?.data ? { ...item.data } : item?.data;
           if (nextData && typeof nextData === "object") {
-            nextData.opacity = analysisHighlightOpacity;
+            if (item?.type === "arrow") {
+              nextData.opacity = isLichessArrow ? 0 : 0.8;
+              nextData.color = isLichessArrow
+                ? TRANSPARENT_COLOR
+                : resolveChesscomColor("arrow", nextData.keyPressed, arrowColor, highlightColor);
+            } else if (item?.type === "highlight") {
+              nextData.opacity = analysisHighlightOpacity;
+              nextData.color = isLichessSquare
+                ? TRANSPARENT_COLOR
+                : resolveChesscomColor("highlight", nextData.keyPressed, arrowColor, highlightColor);
+            }
           }
           return { ...item, data: nextData };
         });

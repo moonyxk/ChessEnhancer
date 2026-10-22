@@ -87,8 +87,7 @@
     const params = new URLSearchParams(location.search);
     const tab = params.get("tab") || "";
     if (/^(?:analysis|review)$/i.test(tab)) return true;
-    if (/^\/(?:game|live)(?:\/|$)/i.test(location.pathname) && /\/(?:analysis|review)(?:\/|$)/i.test(location.pathname)) return true;
-    return Boolean(document.querySelector(".analysis-view, .game-review-view, [data-cy='analysis-tab-button'].selected, .board-tab-item-underlined[data-tab='analysis'], .board-tab-item-underlined[data-tab='review']"));
+    return /^\/(?:game|live)(?:\/|$)/i.test(location.pathname) && /\/(?:analysis|review)(?:\/|$)/i.test(location.pathname);
   }
 
   function apply() {
