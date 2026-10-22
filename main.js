@@ -22,7 +22,7 @@
     none: "#15781b",
     default: "#15781b",
     shift: "#882020",
-    ctrl: "#882020",
+    ctrl: "#e68f00",
     alt: "#003088"
   };
   const LICHESS_MOVE_HIGHLIGHTS = {
@@ -38,6 +38,7 @@
   const wrappedGames = new WeakSet();
   const arrowOrderByBoard = new WeakMap();
   const soundBufferCache = new Map();
+  let lastGameEndSoundAt = 0;
   let audioCtx = null;
   let boundGame = null;
   let boundListener = null;
@@ -162,6 +163,9 @@
         playLichessFile(soundPack, "GenericNotify");
         return true;
       case "game-end": {
+        const now = Date.now();
+        if (now - lastGameEndSoundAt < 1500) return true;
+        lastGameEndSoundAt = now;
         const headers = game?.getHeaders?.() ?? {};
         const result = game?.getResult?.() ?? headers.Result ?? "";
         const playingAs = game?.getPlayingAs?.();
@@ -355,10 +359,11 @@
       if (turnColor === piece.color) {
         const legal = typeof game.getLegalMovesForSquare === "function" ? game.getLegalMovesForSquare(orig) : null;
         if (Array.isArray(legal) && legal.length > 0) {
-          for (const sq of legal) {
+          for (const item of legal) {
+            const sq = typeof item === "string" ? item : item?.to;
             if (typeof sq === "string" && sq.length === 2) targets.add(sq);
           }
-          return targets;
+          if (targets.size > 1) return targets;
         }
       }
     } catch {
@@ -1090,15 +1095,11 @@
     const state = readState(boundGame);
     const serialized = JSON.stringify(state);
     if (!force && serialized === lastState) return;
-    const prevMoveCount = lastState ? (JSON.parse(lastState).moveCount || 0) : 0;
-    const wasGameOver = lastState ? Boolean(JSON.parse(lastState).isGameOver) : false;
+    const prev = lastState ? JSON.parse(lastState) : null;
+    const wasGameOver = Boolean(prev?.isGameOver);
     lastState = serialized;
-    if (getCustomMarkingColors().soundPack) {
-      if (!wasGameOver && state.isGameOver && state.moveCount > 0) {
-        playLichessForChesscomCode("game-end", boundGame);
-      } else if (prevMoveCount === 0 && state.moveCount === 0 && !state.isGameOver && !wasGameOver && boundGame) {
-        // Initial load
-      }
+    if (getCustomMarkingColors().soundPack && !wasGameOver && state.isGameOver && state.moveCount > 0) {
+      playLichessForChesscomCode("game-end", boundGame);
     }
     post({ type: "GAME_STATE", state });
   }

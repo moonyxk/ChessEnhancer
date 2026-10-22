@@ -429,9 +429,8 @@ function addParticle(PIXI, app, particles, {
       size * 0.5, 0,
       0, size * 1.4
     ], true).fill(color);
-  } else if (shape === 3) {
-    graphic.rect(-size, -size * 0.6, size * 2, size * 1.2).fill(color);
   } else {
+    graphic.rect(-size, -size * 0.6, size * 2, size * 1.2).fill(color);
   }
   graphic.circle(0, 0, size * 0.2).fill({ color: 0xffffff, alpha: 0.75 });
   graphic.position.set(x, y);

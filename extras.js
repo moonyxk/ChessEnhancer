@@ -26,7 +26,10 @@
     friendsScore: false,
     riskFactor: false,
     sessionMode: false,
-    rankUpSound: false
+    rankUpSound: false,
+    liveArrows: false,
+    snapArrows: false,
+    arrowNumbers: false
   };
   const BOT_SCORE_STORAGE_PREFIX = "botLifetimeScore";
   const SESSION_DEFAULT = { goal: 3, unit: "games" };
@@ -209,7 +212,8 @@
     const element = document.querySelector(
       '#board-layout-player-bottom [data-test-element="user-tagline-rating"], #board-layout-player-bottom [class*="cc-user-rating-"]'
     );
-    const match = element?.textContent.match(/\d{3,4}/);
+    const raw = element?.dataset?.ceOriginalRating || element?.textContent || "";
+    const match = raw.replace(/,/g, "").match(/\d+/);
     return match ? Number(match[0]) : null;
   }
 
@@ -570,8 +574,19 @@
       const profileLink = name?.closest("a") || row.querySelector('a[href*="/member/"]');
       profileLink?.setAttribute("href", profileUrl);
       const score = row.querySelector(FRIENDS_SCORE_SELECTOR);
-      if (score) score.textContent = String(rating);
-      const before = items.find((item) => rating >= parseInt(item.querySelector(FRIENDS_SCORE_SELECTOR)?.textContent, 10));
+      if (score) {
+        score.textContent = String(rating);
+        score.removeAttribute("data-ce-original-rating");
+        score.removeAttribute("data-ce-displayed-rating");
+        score.removeAttribute("data-ce-rating-mask");
+        score.removeAttribute("data-ce-rank-icon");
+      }
+      const before = items.find((item) => {
+        const el = item.querySelector(FRIENDS_SCORE_SELECTOR);
+        const raw = (el?.dataset?.ceOriginalRating || el?.textContent || "").replace(/,/g, "");
+        const match = raw.match(/\d+/);
+        return match ? rating >= Number(match[0]) : false;
+      });
       if (before) list.insertBefore(row, before);
       else list.append(row);
       list.querySelectorAll(FRIENDS_ITEM_SELECTOR).forEach((item, index) => {

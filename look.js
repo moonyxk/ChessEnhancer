@@ -205,7 +205,7 @@
       const before = asObject(changes.look.oldValue);
       look = asObject(changes.look.newValue);
       // A WebGL board reads piece and board images only while it initializes, so it needs a reload.
-      const boardChanged = look.pieces !== before.pieces || look.board !== before.board;
+      const boardChanged = (look.pieces || "") !== (before.pieces || "") || (look.board || "") !== (before.board || "");
       if (boardChanged && document.querySelector(BOARD_SELECTOR)?.querySelector("canvas")) {
         setTimeout(() => location.reload(), 600);
       }
