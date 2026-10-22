@@ -24,7 +24,7 @@ In **ZEN**, you can anonymize and declutter a game. “Me” is the player at th
 
 - **Replace names**: for example, replace the opponent with `Player1` and yourself with `Player2` (both names can be changed). ZEN names take precedence over display names in the **Players** tab.
 - **Rating as `?`**: replaces the rating number, for example `(1500)` → `(?)`.
-- **Hide**: profile picture, country flag, title (GM, IM, etc.), flair/badges, and captured pieces.
+- **Hide or replace**: profile pictures are replaced with a bundled local avatar; country flags, titles (GM, IM, etc.), flair/badges, and captured pieces are hidden.
 - **Hide clocks**: hides the clocks while time continues to run.
 - **Presets**: apply **Hide opponent**, **Anonymous**, or **No pressure** with one click (this also turns ZEN on), or save the current setup under your own name (up to 8, stored locally).
 - Use **ZEN mode enabled** to turn all ZEN options on or off at once.

@@ -66,7 +66,7 @@ const ZEN_DEFAULTS = {
 const SCOPE_OPTIONS = [["off", "Off"], ["opponent", "Opponent"], ["own", "Me"], ["both", "Both"]];
 const HIDE_ROWS = [
   ["rating", "Rating as “?”"],
-  ["avatar", "Profile picture"],
+  ["avatar", "Profile picture (replace)"],
   ["flag", "Country flag"],
   ["title", "Title (GM, IM …)"],
   ["flair", "Flair / badge"],
@@ -692,7 +692,7 @@ const TEMPLATE = `
               </div>
             </section>
             <section class="card">
-              <h3 class="card-title">Hide</h3>
+              <h3 class="card-title">Hide or replace</h3>
               ${HIDE_ROWS.map(([name, label]) => scopeRow(name, label)).join("")}
               <label class="switch-row"><span>Hide clocks<span>The clock keeps running.</span></span>${switchHtml('name="clock"', "Hide clocks")}</label>
             </section>

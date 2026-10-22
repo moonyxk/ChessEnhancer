@@ -3,6 +3,7 @@ if (window.__chessEnhancerLoaded) return;
 window.__chessEnhancerLoaded = true;
 
 const STYLE_ID = "chess-enhancer-style";
+const ZEN_AVATAR_URL = chrome.runtime.getURL("assets/zen-avatar.png");
 const ADDED_FLAIR_CLASS = "ce-added-flair";
 const FLAIR_CATALOG_KEY = "flairCatalog";
 const LEGACY_PLAYER_SETTING_KEYS = ["playerOne", "playerTwo"];
@@ -91,7 +92,7 @@ const TIER_WATCH_SELECTOR = [
 ].join(", ");
 // ZEN setting key -> CSS class on a player row.
 const ZEN_ROW_CLASSES = {
-  avatar: "ce-zen-no-avatar",
+  avatar: "ce-zen-replace-avatar",
   flag: "ce-zen-no-flag",
   title: "ce-zen-no-title",
   flair: "ce-zen-no-flair",
@@ -307,7 +308,12 @@ function addStyles() {
     #${TITLE_TOOLTIP_ID} { position: fixed; z-index: 2147483000; display: none; padding: 6px 10px; border-radius: 6px; color: #fff; background: #262522; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); font: 600 12px/1.3 sans-serif; pointer-events: none; white-space: nowrap; }
     .ce-player-hide-title .cc-user-title-component,
     .ce-player-hide-title [data-test-element="user-tagline-title"] { display: none !important; }
-    .ce-zen-no-avatar .cc-avatar-component, .ce-zen-no-avatar .player-row-avatar { visibility: hidden !important; }
+    .ce-zen-replace-avatar .cc-avatar-component:not(img),
+    .ce-zen-replace-avatar .player-row-avatar:not(img) { background: url("${ZEN_AVATAR_URL}") center / cover no-repeat !important; }
+    .ce-zen-replace-avatar .cc-avatar-component img,
+    .ce-zen-replace-avatar .player-row-avatar img,
+    .ce-zen-replace-avatar img.cc-avatar-component,
+    .ce-zen-replace-avatar img.player-row-avatar { content: url("${ZEN_AVATAR_URL}") !important; }
     .ce-zen-no-flag .cc-country-flag-component { display: none !important; }
     .ce-zen-no-title .cc-user-title-component, .ce-zen-no-title [data-test-element="user-tagline-title"] { display: none !important; }
     .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i], .ce-zen-no-flair .${ADDED_FLAIR_CLASS} { display: none !important; }
