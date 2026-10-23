@@ -37,7 +37,64 @@
   const wanted = new Map();
   let look = {};
   let extras = {};
+  let zen = {};
   let reorderQueued = false;
+  const ZEN_AVATAR_URL = chrome.runtime.getURL("assets/zen-avatar.png");
+  const TOP_ROW_SELECTOR = ".board-layout-top .player-row-component, .board-layout-top .player-component, #board-layout-player-top .player-row-component, #board-layout-player-top .player-component, #board-layout-player-top";
+  const BOTTOM_ROW_SELECTOR = ".board-layout-bottom .player-row-component, .board-layout-bottom .player-component, #board-layout-player-bottom .player-row-component, #board-layout-player-bottom .player-component, #board-layout-player-bottom";
+  const MATCHUP_CARDS_SELECTOR = ".live-game-start-component, .game-start-message-component, .matchup-card-component, .vs-component, .board-modal-matchup-component, .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='player'], .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='matchup'], .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='intro']";
+  const MODAL_PLAYER_CARDS_SELECTOR = ".board-modal-container-container [class*='player-card' i], .board-modal-container-container [class*='user-card' i], .board-modal-container-container .player-row-component, .board-modal-container-container .player-component, .board-modal-container-container .user-tagline-component";
+
+  function zenScopeSelector(scope) {
+    if (scope === "both") return `${TOP_ROW_SELECTOR}, ${BOTTOM_ROW_SELECTOR}, ${MODAL_PLAYER_CARDS_SELECTOR}`;
+    if (scope === "opponent") return `${TOP_ROW_SELECTOR}, ${MODAL_PLAYER_CARDS_SELECTOR}`;
+    if (scope === "own") return `${BOTTOM_ROW_SELECTOR}, ${MODAL_PLAYER_CARDS_SELECTOR}`;
+    return "";
+  }
+
+  function applyZenEarly() {
+    if (!zen || !zen.enabled) {
+      setStyle("look-zen-early", "");
+      return;
+    }
+    const rules = [
+      // Hide game-start/matchup intro cards during ZEN mode
+      `${MATCHUP_CARDS_SELECTOR} { display: none !important; }`
+    ];
+    const nameSel = zenScopeSelector(zen.name);
+    if (nameSel) {
+      rules.push(`${nameSel.split(", ").map((s) => `${s} [data-test-element="user-tagline-username"]:not([data-ce-displayed-name]), ${s} .cc-user-username-component:not([data-ce-displayed-name]), ${s} .user-username-component:not([data-ce-displayed-name])`).join(", ")} { visibility: hidden !important; }`);
+    }
+    const ratingSel = zenScopeSelector(zen.rating);
+    if (ratingSel) {
+      rules.push(`${ratingSel.split(", ").map((s) => `${s} .cc-user-rating-white:not([data-ce-rating-mask]), ${s} [class*="cc-user-rating-"]:not([data-ce-rating-mask]), ${s} [data-test-element="user-tagline-rating"]:not([data-ce-rating-mask]), ${s} .rating-score-rating:not([data-ce-rating-mask]), ${s} .user-tagline-rating:not([data-ce-rating-mask])`).join(", ")} { visibility: hidden !important; }`);
+    }
+    const avatarSel = zenScopeSelector(zen.avatar);
+    if (avatarSel) {
+      rules.push(`${avatarSel.split(", ").map((s) => `${s} .cc-avatar-component:not(img), ${s} .player-row-avatar:not(img), ${s} .user-avatar-component:not(img)`).join(", ")} { background: url("${ZEN_AVATAR_URL}") center / cover no-repeat !important; }`);
+      rules.push(`${avatarSel.split(", ").map((s) => `${s} .cc-avatar-component img, ${s} .player-row-avatar img, ${s} .user-avatar-component img, ${s} img.cc-avatar-component, ${s} img.player-row-avatar, ${s} img.user-avatar-component, ${s} .cc-avatar-img, ${s} img.user-avatar-image`).join(", ")} { content: url("${ZEN_AVATAR_URL}") !important; }`);
+    }
+    const flagSel = zenScopeSelector(zen.flag);
+    if (flagSel) {
+      rules.push(`${flagSel.split(", ").map((s) => `${s} .cc-country-flag-component, ${s} .country-flags-component`).join(", ")} { display: none !important; }`);
+    }
+    const titleSel = zenScopeSelector(zen.title);
+    if (titleSel) {
+      rules.push(`${titleSel.split(", ").map((s) => `${s} .cc-user-title-component, ${s} [data-test-element="user-tagline-title"], ${s} .user-chess-title-component`).join(", ")} { display: none !important; }`);
+    }
+    const flairSel = zenScopeSelector(zen.flair);
+    if (flairSel) {
+      rules.push(`${flairSel.split(", ").map((s) => `${s} [class*="flair" i], ${s} [data-test-element*="flair" i]`).join(", ")} { display: none !important; }`);
+    }
+    const capturedSel = zenScopeSelector(zen.captured);
+    if (capturedSel) {
+      rules.push(`${capturedSel.split(", ").map((s) => `${s} .captured-pieces`).join(", ")} { visibility: hidden !important; }`);
+    }
+    if (zen.clock) {
+      rules.push(`.clock-component { visibility: hidden !important; }`);
+    }
+    setStyle("look-zen-early", rules.join("\n"));
+  }
 
   function loadCss(path) {
     if (!cssCache.has(path)) {
@@ -91,6 +148,7 @@
   }
 
   function apply() {
+    applyZenEarly();
     for (const [key, file] of Object.entries(COORDINATE_CSS)) {
       applyCss(`coords-${key}`, extras[key] ? `assets/graphs/${file}.css` : "");
     }
@@ -227,10 +285,11 @@
     return { settings, changed };
   }
 
-  chrome.storage.local.get(["look", "extras"]).then(async (saved) => {
+  chrome.storage.local.get(["look", "extras", "zen"]).then(async (saved) => {
     const migrated = removeRetiredLookSettings(saved.look);
     look = migrated.settings;
     extras = asObject(saved.extras);
+    zen = asObject(saved.zen);
     apply();
     if (migrated.changed) await chrome.storage.local.set({ look });
   }).catch((error) => console.warn("ChessEnhancer: Could not load or migrate look settings.", error));
@@ -241,6 +300,7 @@
     if (changes.look) {
       look = asObject(changes.look.newValue);
     }
-    if (changes.look || changes.extras) apply();
+    if (changes.zen) zen = asObject(changes.zen.newValue);
+    if (changes.look || changes.extras || changes.zen) apply();
   });
 })();

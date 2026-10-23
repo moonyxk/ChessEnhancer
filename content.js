@@ -24,8 +24,8 @@ const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 const PLAYER_ROW_SELECTOR = ".player-row-component, .player-component";
 const GAME_PLAYER_COMPONENT_SELECTOR = ".player-component";
 const GAME_BOARD_SELECTOR = "wc-chess-board, #board-single, #board";
-const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component';
-const RATING_SELECTOR = ".cc-user-rating-white, [class*='cc-user-rating-'], .rating-score-rating";
+const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component, .user-username-component';
+const RATING_SELECTOR = '.cc-user-rating-white, [class*="cc-user-rating-"], [data-test-element="user-tagline-rating"], .rating-score-rating, .user-tagline-rating';
 const STORAGE_KEYS = ["zen", "tier"];
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_GAME_LIMIT_DEFAULT = 3;
@@ -313,7 +313,8 @@ function addStyles() {
     .ce-zen-replace-avatar .cc-avatar-component img,
     .ce-zen-replace-avatar .player-row-avatar img,
     .ce-zen-replace-avatar img.cc-avatar-component,
-    .ce-zen-replace-avatar img.player-row-avatar { content: url("${ZEN_AVATAR_URL}") !important; }
+    .ce-zen-replace-avatar img.player-row-avatar,
+    .ce-zen-replace-avatar .cc-avatar-img { content: url("${ZEN_AVATAR_URL}") !important; }
     .ce-zen-no-flag .cc-country-flag-component { display: none !important; }
     .ce-zen-no-title .cc-user-title-component, .ce-zen-no-title [data-test-element="user-tagline-title"] { display: none !important; }
     .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i], .ce-zen-no-flair .${ADDED_FLAIR_CLASS} { display: none !important; }
@@ -1161,6 +1162,9 @@ function getPlayerSettings() {
 }
 
 function applyRow(row, rows, zen, tierEnabled) {
+  const isOwn = isOwnRow(row, rows);
+  updateZenClasses(row, zen, isOwn);
+
   const usernameElement = getRowUsernameElement(row);
   if (!usernameElement) return;
 
@@ -1169,7 +1173,6 @@ function applyRow(row, rows, zen, tierEnabled) {
   if (!originalName) return;
 
   const customPlayer = findCustomPlayer(originalName);
-  const isOwn = isOwnRow(row, rows);
   if (customPlayer) updateRating(row, usernameElement, customPlayer);
 
   let zenName = "";
@@ -1198,8 +1201,6 @@ function applyRow(row, rows, zen, tierEnabled) {
     updateCountryFlag(usernameElement, {});
     updateFlair(row, usernameElement, {});
   }
-
-  updateZenClasses(row, zen, isOwn);
 }
 
 function applySettings() {
@@ -1217,6 +1218,10 @@ function applySettings() {
 
   const rows = playerRows();
   trackRankUp(rows, zen);
+  const allRows = [...document.querySelectorAll(PLAYER_ROW_SELECTOR)];
+  for (const row of allRows) {
+    if (!rows.includes(row)) updateZenClasses(row, zen, isOwnRow(row, allRows));
+  }
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
   restoreProfileUsers();
   applyTierPages(tierEnabled);
@@ -1480,22 +1485,39 @@ function handleDomChanges(records) {
   clearPlayerSettingsOutsideGame();
   scheduleFlairCatalogCapture();
   const dirtyRows = new Set();
+  let immediateApply = false;
   for (const record of records) {
-    const hit = classifyMutationTarget(record.target instanceof Element ? record.target : record.target.parentElement);
+    const targetEl = record.target instanceof Element ? record.target : record.target.parentElement;
+    const hit = classifyMutationTarget(targetEl);
     if (hit === "full") {
+      if (settings.zen?.enabled) {
+        applySettings();
+        return;
+      }
       scheduleApply();
       return;
     }
-    if (hit) dirtyRows.add(hit);
+    if (hit) {
+      dirtyRows.add(hit);
+      if (settings.zen?.enabled) immediateApply = true;
+    }
     if (record.type !== "childList") continue;
     for (const list of [record.addedNodes, record.removedNodes]) {
       for (const node of list) {
         if (nodeAffectsPage(node)) {
+          if (settings.zen?.enabled) {
+            applySettings();
+            return;
+          }
           scheduleApply();
           return;
         }
       }
     }
+  }
+  if (immediateApply && dirtyRows.size) {
+    applyDirtyRows([...dirtyRows]);
+    return;
   }
   for (const row of dirtyRows) scheduleApply(row);
 }
