@@ -6,6 +6,21 @@
   window.__chessEnhancerLookLoaded = true;
 
   const RETIRED_LOOK_FIELDS = ["theme", "font", "pieces", "board"];
+  const CONNECTION_CSS = `
+.connection-component.connection-excellent {
+  --signal-on: #3fb950 !important;
+  color: #3fb950 !important;
+}
+.connection-component.connection-ok,
+.connection-component.connection-good {
+  --signal-on: #d29922 !important;
+  color: #d29922 !important;
+}
+.connection-component.connection-poor,
+.connection-component.connection-offline {
+  --signal-on: #f85149 !important;
+  color: #f85149 !important;
+}`;
   const COORDINATE_CSS = { coordsBigger: "coor_bigger", coordsEach: "coor_each", coordsFaded: "coor_each__less" };
   const OWN_STYLE_SELECTOR = 'style[id^="ce-x-look-"], style[id^="ce-x-coords-"]';
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -125,6 +140,8 @@
     }
     if (element.textContent !== css) element.textContent = css;
   }
+
+  setStyle("look-connection", CONNECTION_CSS);
 
   // Shows the stylesheet at "path" under the style ID, or removes it when path is empty.
   function applyCss(id, path) {
