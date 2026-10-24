@@ -1009,7 +1009,7 @@
       markings.__ceWrapped = true;
       const patchMarkingItem = (item) => {
         if (!item?.data || typeof item.data !== "object") return item;
-        const { arrowStyle, squareStyle, arrowColor, highlightColor } = getCustomMarkingColors();
+        const { arrowStyle, squareStyle, arrowColor, highlightColor, disableCustomMarkings } = getCustomMarkingColors();
         if (item.type === "arrow") {
           if (arrowStyle === "lichess") {
             item.data.opacity = 0;
@@ -1017,7 +1017,7 @@
           } else if (arrowColor && (!item.data.keyPressed || item.data.keyPressed === "none" || item.data.keyPressed === "default")) {
             item.data.color = hexToRgba(arrowColor, 0.8);
           }
-        } else if (item.type === "highlight") {
+        } else if (item.type === "highlight" && !disableCustomMarkings) {
           if (squareStyle === "lichess") {
             item.data.opacity = 0;
             item.data.color = TRANSPARENT_COLOR;
@@ -1082,7 +1082,7 @@
   function applyMarkingColorsToGame(game, force = false) {
     if (!game || typeof game.getOptions !== "function" || typeof game.setOptions !== "function") return;
     wrapGameInstance(game);
-    const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, soundPack } = getCustomMarkingColors();
+    const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, soundPack, disableCustomMarkings } = getCustomMarkingColors();
     if (soundPack) preloadSoundPack(soundPack);
     syncHowlerMute();
     const prev = appliedColors.get(game);
@@ -1093,11 +1093,12 @@
       prev.highlightColor === highlightColor &&
       prev.arrowStyle === arrowStyle &&
       prev.squareStyle === squareStyle &&
+      prev.disableCustomMarkings === disableCustomMarkings &&
       prev.moveHighlightStyle === moveHighlightStyle
     ) {
       return;
     }
-    appliedColors.set(game, { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle });
+    appliedColors.set(game, { arrowColor, highlightColor, arrowStyle, squareStyle, disableCustomMarkings, moveHighlightStyle });
 
     const options = game.getOptions() || {};
     if (!originalHighlightOptions.has(game)) {
@@ -1105,7 +1106,9 @@
         highlightColor: options.highlightColor,
         highlightOpacity: options.highlightOpacity,
         premoveHighlightColor: options.premoveHighlightColor,
-        premoveHighlightOpacity: options.premoveHighlightOpacity
+        premoveHighlightOpacity: options.premoveHighlightOpacity,
+        analysisHighlightColors: options.analysisHighlightColors && { ...options.analysisHighlightColors },
+        analysisHighlightOpacity: options.analysisHighlightOpacity
       });
     }
     const origHi = originalHighlightOptions.get(game);
@@ -1127,22 +1130,26 @@
           shift: DEFAULT_ARROW_COLORS.shift,
           alt: DEFAULT_ARROW_COLORS.alt
         };
-    const analysisHighlightColors = isLichessSquare
-      ? {
-          ...(options.analysisHighlightColors || {}),
-          default: TRANSPARENT_COLOR,
-          ctrl: TRANSPARENT_COLOR,
-          shift: TRANSPARENT_COLOR,
-          alt: TRANSPARENT_COLOR
-        }
-      : {
-          ...(options.analysisHighlightColors || {}),
-          default: highlightColor || DEFAULT_HIGHLIGHT_COLORS.default,
-          ctrl: DEFAULT_HIGHLIGHT_COLORS.ctrl,
-          shift: DEFAULT_HIGHLIGHT_COLORS.shift,
-          alt: DEFAULT_HIGHLIGHT_COLORS.alt
-        };
-    const analysisHighlightOpacity = isLichessSquare ? 0 : 0.8;
+    const analysisHighlightColors = disableCustomMarkings
+      ? origHi.analysisHighlightColors
+      : isLichessSquare
+        ? {
+            ...(options.analysisHighlightColors || {}),
+            default: TRANSPARENT_COLOR,
+            ctrl: TRANSPARENT_COLOR,
+            shift: TRANSPARENT_COLOR,
+            alt: TRANSPARENT_COLOR
+          }
+        : {
+            ...(options.analysisHighlightColors || {}),
+            default: highlightColor || DEFAULT_HIGHLIGHT_COLORS.default,
+            ctrl: DEFAULT_HIGHLIGHT_COLORS.ctrl,
+            shift: DEFAULT_HIGHLIGHT_COLORS.shift,
+            alt: DEFAULT_HIGHLIGHT_COLORS.alt
+          };
+    const analysisHighlightOpacity = disableCustomMarkings
+      ? origHi.analysisHighlightOpacity
+      : isLichessSquare ? 0 : 0.8;
     const nextOptions = {
       arrowColors,
       analysisHighlightColors,
@@ -1174,7 +1181,7 @@
               nextData.color = isLichessArrow
                 ? TRANSPARENT_COLOR
                 : resolveChesscomColor("arrow", nextData.keyPressed, arrowColor, highlightColor);
-            } else if (item?.type === "highlight") {
+            } else if (item?.type === "highlight" && !disableCustomMarkings) {
               nextData.opacity = analysisHighlightOpacity;
               nextData.color = isLichessSquare
                 ? TRANSPARENT_COLOR
@@ -1247,15 +1254,17 @@
         }
         if (event?.type === "RendererSet" || event?.type === "Update") {
           const opts = game.getOptions?.();
-          const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle } = getCustomMarkingColors();
+          const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, disableCustomMarkings } = getCustomMarkingColors();
           const isLichessArrow = arrowStyle === "lichess";
           const isLichessSquare = squareStyle === "lichess";
           const isLichessMoveHi = moveHighlightStyle === "lichess";
           const wantedArrow = isLichessArrow ? TRANSPARENT_COLOR : (arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default);
           const wantedHighlight = isLichessSquare ? TRANSPARENT_COLOR : (highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
+          const previousColors = appliedColors.get(game);
           if (
+            (previousColors && previousColors.disableCustomMarkings !== disableCustomMarkings) ||
             opts?.arrowColors?.default !== wantedArrow ||
-            opts?.analysisHighlightColors?.default !== wantedHighlight ||
+            (!disableCustomMarkings && opts?.analysisHighlightColors?.default !== wantedHighlight) ||
             (isLichessMoveHi && opts?.premoveHighlightColor !== LICHESS_MOVE_HIGHLIGHTS.premove.color)
           ) {
             applyMarkingColorsToGame(game, true);
