@@ -312,7 +312,7 @@ function addStyles() {
     .${HIDDEN_BRILLIANT_FLAIR_CLASS} { display: none !important; }
     ${window.__chessEnhancerRankIcons?.cssRules() || ""}
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
-    .${BRILLIANT_FLAIR_CLASS} { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
+    .${BRILLIANT_FLAIR_CLASS} { width: 19px !important; height: 19px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
     #${TITLE_TOOLTIP_ID} { position: fixed; z-index: 2147483000; display: none; padding: 6px 10px; border-radius: 6px; color: #fff; background: #262522; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); font: 600 12px/1.3 sans-serif; pointer-events: none; white-space: nowrap; }
     .ce-player-hide-title .cc-user-title-component,
     .ce-player-hide-title [data-test-element="user-tagline-title"] { display: none !important; }
@@ -1227,8 +1227,8 @@ function applyBrilliantFlair(scopes = [document]) {
     icon.src = BRILLIANT_FLAIR_URL;
     icon.alt = "Brilliant flair";
     icon.title = "Brilliant";
-    icon.width = 20;
-    icon.height = 20;
+    icon.width = 19;
+    icon.height = 19;
     const anchor = flairImages[0] || usernameElement;
     if (anchor.parentElement) anchor.after(icon);
     else userBlock.append(icon);
