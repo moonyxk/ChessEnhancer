@@ -6,6 +6,12 @@ const STYLE_ID = "chess-enhancer-style";
 const ZEN_AVATAR_URL = chrome.runtime.getURL("assets/zen-avatar.png");
 const ADDED_FLAIR_CLASS = "ce-added-flair";
 const FLAIR_CATALOG_KEY = "flairCatalog";
+const BRILLIANT_FLAIR_KEY = "brilliantFlairEnabled";
+const BRILLIANT_FLAIR_CLASS = "ce-brilliant-flair";
+const HIDDEN_BRILLIANT_FLAIR_CLASS = "ce-brilliant-hidden-flair";
+const BRILLIANT_FLAIR_URL = chrome.runtime.getURL("assets/brilliant.png");
+const FLAIR_IMAGE_SELECTOR = '[class*="flair" i] img, img[src*="/chess-flair/"], img[data-cy="cc-flair"]';
+const CURRENT_ACCOUNT_SELECTOR = 'nav a[href*="/member/"]';
 const LEGACY_PLAYER_SETTING_KEYS = ["playerOne", "playerTwo"];
 const TITLE_TOOLTIP_ID = "ce-title-tooltip";
 const TITLE_NAMES = {
@@ -26,7 +32,7 @@ const GAME_PLAYER_COMPONENT_SELECTOR = ".player-component";
 const GAME_BOARD_SELECTOR = "wc-chess-board, #board-single, #board";
 const USERNAME_SELECTOR = '[data-test-element="user-tagline-username"], .cc-user-username-component, .user-username-component';
 const RATING_SELECTOR = '.cc-user-rating-white, [class*="cc-user-rating-"], [data-test-element="user-tagline-rating"], .rating-score-rating, .user-tagline-rating';
-const STORAGE_KEYS = ["zen", "tier"];
+const STORAGE_KEYS = ["zen", "tier", BRILLIANT_FLAIR_KEY];
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_GAME_LIMIT_DEFAULT = 3;
 const DAILY_GAME_BUTTON_SELECTOR = [
@@ -102,7 +108,7 @@ const ZEN_CLOCK_CLASS = "ce-zen-no-clock";
 const DEFAULT_OPPONENT_NAME = "Player1";
 const DEFAULT_OWN_NAME = "Player2";
 
-let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {} };
+let settings = { playerOne: {}, playerTwo: {}, zen: {}, tier: {}, brilliantFlairEnabled: false };
 const RANK_HISTORY_KEY = "rankHistory";
 const RANK_HISTORY_LIMIT = 30;
 let applyTimer;
@@ -303,8 +309,10 @@ function addStyles() {
   style.id = STYLE_ID;
   style.textContent = `
     .ce-hidden-flair { display: none !important; }
+    .${HIDDEN_BRILLIANT_FLAIR_CLASS} { display: none !important; }
     ${window.__chessEnhancerRankIcons?.cssRules() || ""}
     .ce-added-flair { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
+    .${BRILLIANT_FLAIR_CLASS} { width: 20px !important; height: 20px !important; object-fit: contain !important; vertical-align: middle !important; margin-inline-start: 4px !important; }
     #${TITLE_TOOLTIP_ID} { position: fixed; z-index: 2147483000; display: none; padding: 6px 10px; border-radius: 6px; color: #fff; background: #262522; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); font: 600 12px/1.3 sans-serif; pointer-events: none; white-space: nowrap; }
     .ce-player-hide-title .cc-user-title-component,
     .ce-player-hide-title [data-test-element="user-tagline-title"] { display: none !important; }
@@ -364,6 +372,30 @@ function addStyles() {
 
 function normalizeUsername(username) {
   return (username || "").trim().replace(/^@/, "").toLocaleLowerCase();
+}
+
+function getUsernameFromProfileLink(profileLink) {
+  const encodedUsername = profileLink?.getAttribute("href")?.match(/\/member\/([^/?#]+)/i)?.[1];
+  if (!encodedUsername) return "";
+  try {
+    return decodeURIComponent(encodedUsername);
+  } catch {
+    return encodedUsername;
+  }
+}
+
+function getCurrentAccountUsername() {
+  const profileLink = document.querySelector('nav img[alt="User Avatar"]')?.closest('a[href*="/member/"]')
+    || document.querySelector("nav a[href*='/member/']");
+  return getUsernameFromProfileLink(profileLink);
+}
+
+function getUsernameFromElement(element, userBlock) {
+  const row = element.closest(PLAYER_ROW_SELECTOR);
+  const profileLink = element.closest('a[href*="/member/"]')
+    || userBlock.querySelector('a[href*="/member/"]')
+    || row?.querySelector('a[href*="/member/"]');
+  return getUsernameFromProfileLink(profileLink) || getOriginalUsername(element);
 }
 
 function isPlayerCustomizationPage() {
@@ -1101,7 +1133,8 @@ function updateZenClasses(row, zen, isOwn) {
 function updateFlair(row, usernameElement, settingsForPlayer) {
   const userBlock = usernameElement.closest(".cc-user-block-component") || row;
   const selectedFlairs = Array.isArray(settingsForPlayer.flairs) ? settingsForPlayer.flairs : null;
-  const images = [...userBlock.querySelectorAll('[class*="flair" i] img, img[src*="/chess-flair/"], img[data-cy="cc-flair"]')];
+  const images = [...userBlock.querySelectorAll(FLAIR_IMAGE_SELECTOR)]
+    .filter((image) => !image.classList.contains(BRILLIANT_FLAIR_CLASS));
   if (!selectedFlairs) {
     images.forEach((image) => image.classList.remove("ce-hidden-flair"));
     userBlock.querySelectorAll(`.${ADDED_FLAIR_CLASS}`).forEach((image) => image.remove());
@@ -1137,6 +1170,68 @@ function updateFlair(row, usernameElement, settingsForPlayer) {
     image.alt = catalogItem.label || "Chess.com-Flair";
     image.title = catalogItem.label || "Chess.com-Flair";
     userBlock.append(image);
+  }
+}
+
+function restoreBrilliantFlair(scope) {
+  scope.querySelectorAll(`.${HIDDEN_BRILLIANT_FLAIR_CLASS}`).forEach((image) => {
+    image.classList.remove(HIDDEN_BRILLIANT_FLAIR_CLASS);
+  });
+  scope.querySelectorAll(`img.${BRILLIANT_FLAIR_CLASS}`).forEach((image) => image.remove());
+}
+
+function applyBrilliantFlair(scopes = [document]) {
+  if (!Array.isArray(scopes)) scopes = [scopes];
+  if (settings.brilliantFlairEnabled !== true) {
+    scopes.forEach(restoreBrilliantFlair);
+    return;
+  }
+
+  const ownUserBlocks = new Map();
+  const accountUsername = normalizeUsername(getCurrentAccountUsername());
+  if (accountUsername) {
+    for (const scope of scopes) {
+      for (const usernameElement of scope.querySelectorAll(USERNAME_SELECTOR)) {
+        const userBlock = usernameElement.closest(".cc-user-block-component")
+          || usernameElement.closest(PLAYER_ROW_SELECTOR)
+          || usernameElement.parentElement;
+        if (!userBlock || normalizeUsername(getUsernameFromElement(usernameElement, userBlock)) !== accountUsername) continue;
+        ownUserBlocks.set(userBlock, usernameElement);
+      }
+    }
+  }
+
+  const overriddenBlocks = new Set();
+  for (const scope of scopes) {
+    for (const image of scope.querySelectorAll(`.${HIDDEN_BRILLIANT_FLAIR_CLASS}, img.${BRILLIANT_FLAIR_CLASS}`)) {
+      const userBlock = image.closest(".cc-user-block-component")
+        || image.closest(PLAYER_ROW_SELECTOR)
+        || image.parentElement;
+      if (userBlock) overriddenBlocks.add(userBlock);
+    }
+  }
+  for (const userBlock of overriddenBlocks) {
+    if (!ownUserBlocks.has(userBlock)) restoreBrilliantFlair(userBlock);
+  }
+
+  for (const [userBlock, usernameElement] of ownUserBlocks) {
+    const flairImages = [...new Set([
+      ...userBlock.querySelectorAll(FLAIR_IMAGE_SELECTOR),
+      ...userBlock.querySelectorAll(`.${ADDED_FLAIR_CLASS}`)
+    ])].filter((image) => !image.classList.contains(BRILLIANT_FLAIR_CLASS));
+    for (const image of flairImages) image.classList.add(HIDDEN_BRILLIANT_FLAIR_CLASS);
+
+    if (userBlock.querySelector(`img.${BRILLIANT_FLAIR_CLASS}`)) continue;
+    const icon = document.createElement("img");
+    icon.className = BRILLIANT_FLAIR_CLASS;
+    icon.src = BRILLIANT_FLAIR_URL;
+    icon.alt = "Brilliant flair";
+    icon.title = "Brilliant";
+    icon.width = 20;
+    icon.height = 20;
+    const anchor = flairImages[0] || usernameElement;
+    if (anchor.parentElement) anchor.after(icon);
+    else userBlock.append(icon);
   }
 }
 
@@ -1224,6 +1319,7 @@ function applySettings() {
   }
   rows.forEach((row) => applyRow(row, rows, zen, tierEnabled));
   restoreProfileUsers();
+  applyBrilliantFlair();
   applyTierPages(tierEnabled);
   applyDailyGameLimit();
   // Our own DOM edits are idempotent; drop their records so they do not trigger another pass.
@@ -1242,6 +1338,7 @@ function applyDirtyRows(dirtyRows) {
   }
   trackRankUp(rows, zen);
   for (const row of dirtyRows) applyRow(row, rows, zen, tierEnabled);
+  applyBrilliantFlair(dirtyRows);
   domObserver?.takeRecords();
 }
 
@@ -1309,7 +1406,7 @@ function rowFlairs(row) {
 
   for (const image of images) {
     if (image.closest(".cc-avatar-component, .player-row-avatar, .cc-country-flag-component, .captured-pieces")) continue;
-    if (image.classList.contains(ADDED_FLAIR_CLASS)) continue;
+    if (image.classList.contains(ADDED_FLAIR_CLASS) || image.classList.contains(BRILLIANT_FLAIR_CLASS)) continue;
 
     const src = image.currentSrc || image.src;
     if (!src || !/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) continue;
@@ -1346,6 +1443,7 @@ function scheduleFlairCatalogCapture() {
       catalog.set(src, { src, label: (label || "Chess.com-Flair").slice(0, 80) });
     };
     for (const image of document.querySelectorAll("img[src]")) {
+      if (image.classList.contains(BRILLIANT_FLAIR_CLASS)) continue;
       const src = image.currentSrc || image.src;
       const context = image.closest('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]');
       if (!/\/chess-flair\//i.test(src) && !context) continue;
@@ -1357,6 +1455,7 @@ function scheduleFlairCatalogCapture() {
       addCatalogItem(src, label);
     }
     for (const element of document.querySelectorAll('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]')) {
+      if (element.classList.contains(BRILLIANT_FLAIR_CLASS)) continue;
       const background = getComputedStyle(element).backgroundImage;
       const src = background.match(/^url\(["']?(.*?)["']?\)$/i)?.[1];
       if (src) addCatalogItem(src, element.getAttribute("aria-label") || element.textContent.trim());
@@ -1428,8 +1527,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (!changes[key]) continue;
     settingsChanged = true;
 
-    const next = changes[key].newValue || {};
-    settings[key] = next;
+    const next = changes[key].newValue;
+    settings[key] = key === BRILLIANT_FLAIR_KEY ? next === true : next || {};
   }
 
   if (settingsChanged) scheduleApply();
@@ -1465,9 +1564,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 const RELEVANT_SELECTOR = [
-  PLAYER_ROW_SELECTOR, TIER_WATCH_SELECTOR, DAILY_GAME_START_SELECTOR, ".cc-user-block-component", USERNAME_SELECTOR
+  PLAYER_ROW_SELECTOR, TIER_WATCH_SELECTOR, DAILY_GAME_START_SELECTOR, ".cc-user-block-component", USERNAME_SELECTOR, CURRENT_ACCOUNT_SELECTOR
 ].join(", ");
-const FULL_PASS_SELECTOR = `${TIER_WATCH_SELECTOR}, ${DAILY_GAME_START_SELECTOR}, .cc-user-block-component, ${USERNAME_SELECTOR}`;
+const FULL_PASS_SELECTOR = `${TIER_WATCH_SELECTOR}, ${DAILY_GAME_START_SELECTOR}, .cc-user-block-component, ${USERNAME_SELECTOR}, ${CURRENT_ACCOUNT_SELECTOR}`;
 
 // Returns "full" when a whole pass is needed, a player row for a row-only change, or null when irrelevant.
 function classifyMutationTarget(element) {

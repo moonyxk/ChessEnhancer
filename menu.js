@@ -7,9 +7,10 @@ const SIDEBAR_ITEM_ID = "ce-sidebar-item";
 const SIDEBAR_MOUNT_SELECTOR = "#favorited-tabs, .sidebar-pinned-tabs-wrapper";
 const DAILY_LIMIT_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const DAILY_LIMIT_DEFAULT = 3;
+const BRILLIANT_FLAIR_KEY = "brilliantFlairEnabled";
 const SETTINGS_BACKUP_FORMAT = "chess-enhancer-settings";
-const SETTINGS_BACKUP_VERSION = 1;
-const SETTINGS_BACKUP_KEYS = [
+const SETTINGS_BACKUP_VERSION = 2;
+const SETTINGS_BACKUP_KEYS_V1 = [
   "zen",
   "zenPresets",
   "tier",
@@ -21,6 +22,7 @@ const SETTINGS_BACKUP_KEYS = [
   "dailyGameLimitEnabled",
   "flairCatalog"
 ];
+const SETTINGS_BACKUP_KEYS = [...SETTINGS_BACKUP_KEYS_V1, BRILLIANT_FLAIR_KEY];
 const SETTINGS_BACKUP_MAX_BYTES = 1024 * 1024;
 const SESSION_CONFIG_DEFAULTS = { goal: 3, unit: "games" };
 const SESSION_CONFIG_UNITS = ["games", "minutes", "losses", "wins"];
@@ -444,8 +446,12 @@ details.more p { margin-top: 6px; }
   background: var(--bg);
 }
 
-.settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; gap: 8px; margin-top: 12px; }
 .settings-actions .btn { min-width: 0; padding: 0 8px; }
+#brilliant-flair-toggle { padding: 0; }
+#brilliant-flair-toggle img { width: 24px; height: 24px; object-fit: contain; }
+#brilliant-flair-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); box-shadow: 0 0 0 2px rgb(129 182 76 / 22%); }
+#brilliant-flair-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .counter { display: flex; align-items: baseline; gap: 8px; }
 .counter b { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
@@ -658,6 +664,9 @@ const TEMPLATE = `
           <div class="settings-actions">
             <button class="btn secondary" id="settings-export" type="button" aria-describedby="settings-backup-description">Export settings</button>
             <button class="btn secondary" id="settings-import" type="button" aria-describedby="settings-backup-description">Import settings</button>
+            <button class="btn secondary" id="brilliant-flair-toggle" type="button" aria-pressed="false" aria-label="Enable Brilliant flair" title="Enable Brilliant flair">
+              <img src="${chrome.runtime.getURL("assets/brilliant.png")}" alt="" width="24" height="24">
+            </button>
           </div>
           <input id="settings-file" type="file" accept=".json,application/json" hidden>
         </section>
@@ -822,6 +831,7 @@ const limitField = limitForm.elements.namedItem("limit");
 const limitSwitch = limitForm.elements.namedItem("enabled");
 const settingsExportButton = $("#settings-export");
 const settingsImportButton = $("#settings-import");
+const brilliantFlairButton = $("#brilliant-flair-toggle");
 const settingsFileInput = $("#settings-file");
 
 let isOpen = false;
@@ -848,6 +858,14 @@ function notify(message, isError = false) {
     statusEl.textContent = DEFAULT_NOTE;
     statusEl.dataset.tone = "idle";
   }, 4000);
+}
+
+function renderBrilliantFlairButton(enabled) {
+  const active = enabled === true;
+  const label = active ? "Disable Brilliant flair" : "Enable Brilliant flair";
+  brilliantFlairButton.setAttribute("aria-pressed", String(active));
+  brilliantFlairButton.setAttribute("aria-label", label);
+  brilliantFlairButton.title = label;
 }
 
 function selectTab(name, focus = false) {
@@ -1682,7 +1700,7 @@ colorPresetForm.addEventListener("submit", (event) => {
 /* ---------- Loading and synchronization ---------- */
 
 async function loadAll({ includeNames = true } = {}) {
-  const saved = await chrome.storage.local.get(["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", ...DAILY_LIMIT_KEYS]);
+  const saved = await chrome.storage.local.get(["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", BRILLIANT_FLAIR_KEY, ...DAILY_LIMIT_KEYS]);
   renderExtras(saved.extras);
   colorPresets = sanitizeColorPresets(saved.colorPresets);
   renderLook(saved.look);
@@ -1690,6 +1708,7 @@ async function loadAll({ includeNames = true } = {}) {
   renderZenPresets();
   renderRankHistory(saved.rankHistory);
   cachedFlairCatalog = Array.isArray(saved.flairCatalog) ? saved.flairCatalog : [];
+  renderBrilliantFlairButton(saved[BRILLIANT_FLAIR_KEY]);
   if (includeNames && !namesDirty) {
     const current = window.__chessEnhancerApi?.getPlayerSettings?.() ?? {};
     populatePlayer("one", current.playerOne);
@@ -1789,7 +1808,8 @@ function createSettingsBackup(saved) {
       sessionConfig: normalizeSessionConfigForBackup(saved.sessionConfig),
       dailyGameLimit: limit.limit,
       dailyGameLimitEnabled: limit.enabled,
-      flairCatalog: normalizeFlairCatalogForBackup(saved.flairCatalog)
+      flairCatalog: normalizeFlairCatalogForBackup(saved.flairCatalog),
+      [BRILLIANT_FLAIR_KEY]: saved[BRILLIANT_FLAIR_KEY] === true
     }
   };
 }
@@ -1920,12 +1940,15 @@ function parseSettingsBackup(text) {
   } catch {
     throw new Error("The selected file is not valid JSON.");
   }
-  if (!isRecord(backup) || backup.format !== SETTINGS_BACKUP_FORMAT || backup.version !== SETTINGS_BACKUP_VERSION) {
+  const isPreviousVersion = isRecord(backup) && backup.version === 1;
+  if (!isRecord(backup) || backup.format !== SETTINGS_BACKUP_FORMAT || (!isPreviousVersion && backup.version !== SETTINGS_BACKUP_VERSION)) {
     throw new Error("Choose a compatible ChessEnhancer settings backup.");
   }
+  const expectedSettingsKeys = isPreviousVersion ? SETTINGS_BACKUP_KEYS_V1 : SETTINGS_BACKUP_KEYS;
   assertValidBackup(hasExactKeys(backup, ["format", "version", "settings"])
-    && hasExactKeys(backup.settings, SETTINGS_BACKUP_KEYS));
+    && hasExactKeys(backup.settings, expectedSettingsKeys));
   const source = backup.settings;
+  assertValidBackup(isPreviousVersion || typeof source[BRILLIANT_FLAIR_KEY] === "boolean");
   assertValidBackup(Number.isInteger(source.dailyGameLimit)
     && source.dailyGameLimit >= 1
     && typeof source.dailyGameLimitEnabled === "boolean");
@@ -1940,7 +1963,8 @@ function parseSettingsBackup(text) {
     sessionConfig: validateSessionConfigBackup(source.sessionConfig),
     dailyGameLimit: source.dailyGameLimit,
     dailyGameLimitEnabled: source.dailyGameLimitEnabled,
-    flairCatalog: validateFlairCatalogBackup(source.flairCatalog)
+    flairCatalog: validateFlairCatalogBackup(source.flairCatalog),
+    [BRILLIANT_FLAIR_KEY]: isPreviousVersion ? false : source[BRILLIANT_FLAIR_KEY]
   };
 }
 
@@ -1975,6 +1999,20 @@ settingsExportButton.addEventListener("click", async () => {
 });
 
 settingsImportButton.addEventListener("click", () => settingsFileInput.click());
+brilliantFlairButton.addEventListener("click", async () => {
+  const enabled = brilliantFlairButton.getAttribute("aria-pressed") !== "true";
+  brilliantFlairButton.disabled = true;
+  try {
+    await chrome.storage.local.set({ [BRILLIANT_FLAIR_KEY]: enabled });
+    renderBrilliantFlairButton(enabled);
+    notify(enabled ? "Brilliant flair enabled." : "Brilliant flair disabled.");
+  } catch (error) {
+    console.error("ChessEnhancer: Could not update Brilliant flair.", error);
+    notify("Could not update Brilliant flair. Please try again.", true);
+  } finally {
+    brilliantFlairButton.disabled = false;
+  }
+});
 settingsFileInput.addEventListener("change", async () => {
   const file = settingsFileInput.files?.[0];
   settingsFileInput.value = "";
@@ -2003,7 +2041,7 @@ settingsFileInput.addEventListener("change", async () => {
 let reloadTimer;
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
-  const relevant = ["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", ...DAILY_LIMIT_KEYS];
+  const relevant = ["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", BRILLIANT_FLAIR_KEY, ...DAILY_LIMIT_KEYS];
   if (!relevant.some((key) => changes[key])) return;
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {

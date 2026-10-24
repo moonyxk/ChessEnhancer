@@ -4,6 +4,8 @@ A private Chrome extension for locally customizing how two players appear on che
 
 The **Settings backup** at the bottom of **Overview** exports and imports saved preferences, presets, and the flair catalog as a local JSON file. Daily counts, rank history, Lifetime-score records, caches, and temporary player settings are excluded.
 
+The Brilliant icon beside **Export settings** and **Import settings** toggles a local override that replaces your own displayed flair with `assets/brilliant.png` across chess.com. It stays active until turned off and is included in settings backups; it does not change your Chess.com profile.
+
 ## Install locally
 
 1. Open `chrome://extensions` in Chrome.
