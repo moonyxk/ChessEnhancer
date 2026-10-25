@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChessEnhancer",
-  "version": "1.0.7.5",
+  "version": "1.0.7.6",
   "description": "Local Chess.com: names, titles, ratings, avatars, flags, flairs, ZEN, ranks, rank-ups, limits, connection colors, Brilliant flair.",
   "icons": {
     "16": "icons/icon-16.png",
