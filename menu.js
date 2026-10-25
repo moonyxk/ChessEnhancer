@@ -27,6 +27,7 @@ const SETTINGS_BACKUP_MAX_BYTES = 1024 * 1024;
 const SESSION_CONFIG_DEFAULTS = { goal: 3, unit: "games" };
 const SESSION_CONFIG_UNITS = ["games", "minutes", "losses", "wins"];
 const FLAIR_URL_PATTERN = /^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i;
+const FLAIR_FALLBACK_LABEL = "Chess.com flair";
 const DEFAULT_NOTE = "Local view only · player changes are temporary";
 const EXTRAS_DEFAULTS = {
   lifetimeScore: false,
@@ -614,7 +615,7 @@ const TEMPLATE = `
               ${switchHtml('id="quick-tier"', "Tier display")}
             </div>
             <div class="feature-foot">
-              <span class="summary">Example (Rapid): 1500 → <strong>💎 Diamond II</strong></span>
+              <span class="summary">Example (Rapid): 1500 → <strong>Diamond II</strong></span>
               <button class="link" id="rank-up-preview" type="button">Preview${icon(ICONS.chevron, 14)}</button>
             </div>
             ${extraRow("rankUpSound", "Rank-up sound", "Plays a short synthesized sound with the full-screen rank-up.")}
@@ -789,7 +790,7 @@ const TEMPLATE = `
             </div>
           </section>
           <section class="card">
-            <h3 class="card-title">Games per day<small>1 or more; enter 0 to disable</small></h3>
+            <h3 class="card-title">Games per day<small>1 or more; use the switch above to disable</small></h3>
             <div class="stepper">
               <button class="btn" id="limit-minus" type="button" aria-label="Decrease limit">${icon(ICONS.minus, 16)}</button>
               <input name="limit" type="number" min="1" step="1" inputmode="numeric" aria-label="Games per day">
@@ -837,6 +838,7 @@ const settingsFileInput = $("#settings-file");
 let isOpen = false;
 let noticeTimer;
 let zenTimer;
+let zenEnabledDirty = false;
 let namesDirty = false;
 let playerSettingsAvailable;
 let detecting = false;
@@ -932,8 +934,17 @@ function populateZen(zen) {
 async function saveZen() {
   clearTimeout(zenTimer);
   zenTimer = undefined;
+  const userChangedEnabled = zenEnabledDirty;
+  zenEnabledDirty = false;
+  const zen = readZen();
   try {
-    const zen = readZen();
+    // Re-read so a ZEN toggle made elsewhere (e.g. the keyboard shortcut) is not undone.
+    const saved = await chrome.storage.local.get("zen");
+    if (!userChangedEnabled) {
+      zen.enabled = Boolean(saved.zen?.enabled);
+      zenForm.elements.namedItem("enabled").checked = zen.enabled;
+      quickZen.checked = zen.enabled;
+    }
     await chrome.storage.local.set({ zen });
     renderZenSummary(zen);
     notify("ZEN settings saved and applied.");
@@ -942,7 +953,8 @@ async function saveZen() {
   }
 }
 
-zenForm.addEventListener("input", () => {
+zenForm.addEventListener("input", (event) => {
+  if (event.target === zenForm.elements.namedItem("enabled")) zenEnabledDirty = true;
   quickZen.checked = zenForm.elements.namedItem("enabled").checked;
   renderZenSummary(readZen());
   clearTimeout(zenTimer);
@@ -951,6 +963,7 @@ zenForm.addEventListener("input", () => {
 zenForm.addEventListener("submit", (event) => event.preventDefault());
 quickZen.addEventListener("change", () => {
   zenForm.elements.namedItem("enabled").checked = quickZen.checked;
+  zenEnabledDirty = true;
   saveZen();
 });
 const ZEN_BUILTIN_PRESETS = [
@@ -1028,6 +1041,7 @@ zenPresetList.addEventListener("click", (event) => {
   const preset = key[0] === "b" ? ZEN_BUILTIN_PRESETS[Number(key.slice(1))]?.zen : zenPresets[Number(key.slice(1))]?.zen;
   if (!preset) return;
   populateZen({ ...readZen(), ...preset, enabled: true });
+  zenEnabledDirty = true;
   saveZen();
 });
 
@@ -1158,8 +1172,25 @@ function renderLimit(state, { syncField = true } = {}) {
   if (syncField) limitField.value = String(limit);
 }
 
+// Once today's limit is reached, loosening it (disable or raise) needs an explicit confirmation.
+async function confirmLimitLoosening(next = {}) {
+  const current = normalizeLimit(await chrome.storage.local.get(DAILY_LIMIT_KEYS));
+  if (!current.enabled || current.gamesToday < current.limit) return true;
+  const enabled = typeof next.enabled === "boolean" ? next.enabled : current.enabled;
+  const limit = Number.isInteger(next.limit) ? next.limit : current.limit;
+  if (enabled && limit <= current.limit) return true;
+  const change = enabled ? `raise it to ${limit} ${limit === 1 ? "game" : "games"}` : "turn it off";
+  return window.confirm(`You have reached today's limit of ${current.limit} ${current.limit === 1 ? "game" : "games"}. Do you really want to ${change}?`);
+}
+
 async function updateLimitEnabled(enabled, control) {
   try {
+    if (!enabled && !(await confirmLimitLoosening({ enabled }))) {
+      control.checked = true;
+      renderLimit(limitState, { syncField: false });
+      notify("The game limit stays enabled.");
+      return;
+    }
     await chrome.storage.local.set({ dailyGameLimitEnabled: enabled });
     renderLimit({ ...limitState, enabled }, { syncField: false });
     notify(enabled ? "Game limit enabled." : "Game limit disabled.");
@@ -1174,7 +1205,7 @@ limitSwitch.addEventListener("change", () => updateLimitEnabled(limitSwitch.chec
 
 function stepLimit(delta) {
   const current = Number(limitField.value);
-  const base = Number.isInteger(current) && current >= 0 ? current : limitState.limit;
+  const base = Number.isInteger(current) && current >= 1 ? current : limitState.limit;
   limitField.value = String(Math.max(1, base + delta));
 }
 $("#limit-minus").addEventListener("click", () => stepLimit(-1));
@@ -1183,24 +1214,29 @@ $("#limit-plus").addEventListener("click", () => stepLimit(1));
 limitForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const limit = Number(limitField.value);
-  if (!limitField.value.trim() || !Number.isInteger(limit) || limit < 0) {
-    notify("Enter 0 to disable the limit or a whole number of 1 or more.", true);
+  if (!limitField.value.trim() || !Number.isInteger(limit) || limit < 1) {
+    notify("Enter a whole number of 1 or more. Use the switch to disable the limit.", true);
     limitField.focus();
     return;
   }
 
-  const normalizedLimit = Math.max(1, limit);
-  const enabled = limit > 0 && limitSwitch.checked;
+  const enabled = limitSwitch.checked;
   const button = limitForm.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
+    if (!(await confirmLimitLoosening({ enabled, limit }))) {
+      const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
+      renderLimit(normalizeLimit(saved));
+      notify("The daily limit was left unchanged.");
+      return;
+    }
     await chrome.storage.local.set({
-      dailyGameLimit: normalizedLimit,
+      dailyGameLimit: limit,
       dailyGameLimitEnabled: enabled
     });
     const saved = await chrome.storage.local.get(DAILY_LIMIT_KEYS);
     const { gamesToday } = normalizeLimit(saved);
-    renderLimit({ enabled, limit: normalizedLimit, gamesToday });
+    renderLimit({ enabled, limit, gamesToday });
     notify(enabled ? "Limit saved and applied." : "Limit saved (game limit is disabled).");
   } catch (error) {
     notify("Could not save the limit. Please try again.", true);
@@ -1387,15 +1423,14 @@ async function detectPlayers() {
     if (players[0]) applyDetectedUsername("one", players[0].username);
     if (players[1]) applyDetectedUsername("two", players[1].username);
     // Add detected players' flairs to the catalog so they appear in the editor.
-    const known = new Set(cachedFlairCatalog.map((item) => item.src));
-    const found = players
-      .flatMap((player) => (Array.isArray(player.flairs) ? player.flairs : []))
-      .filter((item) => item && typeof item.src === "string" && !known.has(item.src))
-      .map((item) => ({ src: item.src, label: item.label || "Chess.com-Flair" }));
+    // Re-read storage first so entries content.js just captured are not dropped.
+    const found = players.flatMap((player) => (Array.isArray(player.flairs) ? player.flairs : []));
     if (found.length) {
-      cachedFlairCatalog = [...cachedFlairCatalog, ...found]
-        .sort((a, b) => String(a.label).localeCompare(String(b.label)));
-      await chrome.storage.local.set({ flairCatalog: cachedFlairCatalog });
+      const saved = await chrome.storage.local.get("flairCatalog");
+      const stored = normalizeFlairCatalogForBackup(saved.flairCatalog);
+      const merged = normalizeFlairCatalogForBackup([...stored, ...found]);
+      cachedFlairCatalog = merged;
+      if (merged.length > stored.length) await chrome.storage.local.set({ flairCatalog: merged });
     }
     setHint(players.length
       ? `${players.length} player${players.length === 1 ? "" : "s"} detected. Customize their display and apply it temporarily.`
@@ -1478,6 +1513,10 @@ const colorPresetList = $("#look-color-presets");
 const colorPresetForm = $("#look-color-preset-form");
 let colorPresets = [];
 let currentLookState = {};
+// Color pickers fire `input` continuously while dragging: preview locally, save debounced.
+const LOOK_COLOR_SAVE_DELAY = 150;
+let pendingLookColors = {};
+let lookColorTimer;
 
 function sanitizeColorPresets(value) {
   if (!Array.isArray(value)) return [];
@@ -1553,7 +1592,7 @@ async function saveColorPresets(next, message) {
 }
 
 function renderLook(look) {
-  currentLookState = look && typeof look === "object" ? look : {};
+  currentLookState = { ...(look && typeof look === "object" ? look : {}), ...pendingLookColors };
   for (const select of lookSelects) {
     const key = select.dataset.look;
     const fallback = key === "snapMode" ? "lichess" : "";
@@ -1600,26 +1639,44 @@ for (const select of lookSelects) {
   });
 }
 
+async function flushLookColors() {
+  clearTimeout(lookColorTimer);
+  lookColorTimer = undefined;
+  const pending = pendingLookColors;
+  if (!Object.keys(pending).length) return;
+  try {
+    const saved = await chrome.storage.local.get("look");
+    const nextLook = { ...saved.look, ...pending };
+    await chrome.storage.local.set({ look: nextLook });
+    for (const [key, value] of Object.entries(pending)) {
+      if (pendingLookColors[key] === value) delete pendingLookColors[key];
+    }
+    renderLook(nextLook);
+    notify("Look updated.");
+  } catch (error) {
+    notify("Could not save setting.", true);
+  }
+}
+
 for (const input of lookColorInputs) {
-  input.addEventListener("input", async () => {
-    const key = input.dataset.lookColor;
+  input.addEventListener("input", () => {
     const value = HEX_COLOR.test(input.value) ? input.value.toLowerCase() : "";
     if (!value) return;
-    try {
-      const saved = await chrome.storage.local.get("look");
-      const nextLook = { ...saved.look, [key]: value };
-      await chrome.storage.local.set({ look: nextLook });
-      renderLook(nextLook);
-      notify("Look updated.");
-    } catch (error) {
-      notify("Could not save setting.", true);
-    }
+    pendingLookColors = { ...pendingLookColors, [input.dataset.lookColor]: value };
+    renderLook(currentLookState);
+    clearTimeout(lookColorTimer);
+    lookColorTimer = setTimeout(flushLookColors, LOOK_COLOR_SAVE_DELAY);
+  });
+  input.addEventListener("change", () => {
+    if (lookColorTimer) flushLookColors();
   });
 }
 
 for (const button of lookColorResets) {
   button.addEventListener("click", async () => {
     const key = button.dataset.lookColorReset;
+    const { [key]: _discarded, ...remainingPending } = pendingLookColors;
+    pendingLookColors = remainingPending;
     try {
       const saved = await chrome.storage.local.get("look");
       const nextLook = { ...saved.look };
@@ -1707,7 +1764,7 @@ async function loadAll({ includeNames = true } = {}) {
   zenPresets = sanitizeZenPresets(saved.zenPresets);
   renderZenPresets();
   renderRankHistory(saved.rankHistory);
-  cachedFlairCatalog = Array.isArray(saved.flairCatalog) ? saved.flairCatalog : [];
+  cachedFlairCatalog = normalizeFlairCatalogForBackup(saved.flairCatalog);
   renderBrilliantFlairButton(saved[BRILLIANT_FLAIR_KEY]);
   if (includeNames && !namesDirty) {
     const current = window.__chessEnhancerApi?.getPlayerSettings?.() ?? {};
@@ -1715,8 +1772,16 @@ async function loadAll({ includeNames = true } = {}) {
     populatePlayer("two", current.playerTwo);
   }
   syncPlayerSettingsAvailability();
-  // Do not overwrite while a save is pending or the ZEN form is being edited.
-  if (!zenTimer && !zenForm.contains(shadow.activeElement)) populateZen({ ...ZEN_DEFAULTS, ...saved.zen });
+  const storedZen = { ...ZEN_DEFAULTS, ...saved.zen };
+  // Do not overwrite fields while a save is pending or the ZEN form is being edited,
+  // but always follow `enabled` from storage unless the user just changed it here.
+  if (!zenTimer && !zenForm.contains(shadow.activeElement)) {
+    populateZen(storedZen);
+  } else if (!zenEnabledDirty) {
+    zenForm.elements.namedItem("enabled").checked = Boolean(storedZen.enabled);
+    quickZen.checked = Boolean(storedZen.enabled);
+    renderZenSummary(readZen());
+  }
   quickTier.checked = Boolean(saved.tier?.enabled);
   const focusInLimit = shadow.activeElement === limitField;
   renderLimit(normalizeLimit(saved), { syncField: !focusInLimit });
@@ -1786,9 +1851,9 @@ function normalizeFlairCatalogForBackup(value) {
   if (!Array.isArray(value)) return [];
   const items = new Map();
   for (const item of value) {
-    if (!isRecord(item) || typeof item.src !== "string" || !FLAIR_URL_PATTERN.test(item.src) || typeof item.label !== "string") continue;
-    const label = item.label.trim().slice(0, 80);
-    if (label) items.set(item.src, { src: item.src, label });
+    if (!isRecord(item) || typeof item.src !== "string" || !FLAIR_URL_PATTERN.test(item.src)) continue;
+    const label = (typeof item.label === "string" ? item.label.trim().slice(0, 80) : "") || FLAIR_FALLBACK_LABEL;
+    if (!items.has(item.src)) items.set(item.src, { src: item.src, label });
   }
   return [...items.values()].sort((left, right) => left.label.localeCompare(right.label));
 }
@@ -1953,7 +2018,7 @@ function parseSettingsBackup(text) {
     && source.dailyGameLimit >= 1
     && typeof source.dailyGameLimitEnabled === "boolean");
   const look = validateLookBackup(source.look);
-  return {
+  const settings = {
     zen: validateZenBackup(source.zen),
     zenPresets: validateZenPresets(source.zenPresets),
     tier: validateTierBackup(source.tier),
@@ -1963,9 +2028,11 @@ function parseSettingsBackup(text) {
     sessionConfig: validateSessionConfigBackup(source.sessionConfig),
     dailyGameLimit: source.dailyGameLimit,
     dailyGameLimitEnabled: source.dailyGameLimitEnabled,
-    flairCatalog: validateFlairCatalogBackup(source.flairCatalog),
-    [BRILLIANT_FLAIR_KEY]: isPreviousVersion ? false : source[BRILLIANT_FLAIR_KEY]
+    flairCatalog: validateFlairCatalogBackup(source.flairCatalog)
   };
+  // Version 1 backups predate the Brilliant flair toggle: keep the current value.
+  if (!isPreviousVersion) settings[BRILLIANT_FLAIR_KEY] = source[BRILLIANT_FLAIR_KEY];
+  return settings;
 }
 
 function setBackupButtonsDisabled(disabled) {
@@ -2023,6 +2090,10 @@ settingsFileInput.addEventListener("change", async () => {
   try {
     if (file.size > SETTINGS_BACKUP_MAX_BYTES) throw new Error("Settings files must be 1 MB or smaller.");
     const settings = parseSettingsBackup(await file.text());
+    if (!(await confirmLimitLoosening({ enabled: settings.dailyGameLimitEnabled, limit: settings.dailyGameLimit }))) {
+      notify("Import cancelled. Your settings and daily limit were left unchanged.");
+      return;
+    }
     await chrome.storage.local.set(settings);
     imported = true;
     await loadAll({ includeNames: false });
@@ -2038,13 +2109,15 @@ settingsFileInput.addEventListener("change", async () => {
 });
 
 // Several keys often change together (or in quick succession); reload the form once.
+// While the menu is closed nothing visible depends on these keys; setOpen(true) reloads everything.
 let reloadTimer;
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "local") return;
+  if (areaName !== "local" || !isOpen) return;
   const relevant = ["zen", "tier", "flairCatalog", "extras", "look", "zenPresets", "colorPresets", "rankHistory", BRILLIANT_FLAIR_KEY, ...DAILY_LIMIT_KEYS];
   if (!relevant.some((key) => changes[key])) return;
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {
+    if (!isOpen) return;
     loadAll().catch(() => notify("Could not update settings.", true));
   }, 60);
 });
@@ -2132,9 +2205,15 @@ function sidebarMayHaveChanged(records) {
     && (record.target.closest?.(SIDEBAR_MOUNT_SELECTOR)
       || [...record.addedNodes, ...record.removedNodes].some(touchesSidebar)));
 }
+// Player-setting availability only depends on structural changes; check at most every 250 ms.
+let availabilityTimer;
 const onPageChange = (records) => {
   if (sidebarMayHaveChanged(records)) scheduleSync();
-  syncPlayerSettingsAvailability();
+  if (availabilityTimer || !records.some((record) => record.type === "childList")) return;
+  availabilityTimer = setTimeout(() => {
+    availabilityTimer = undefined;
+    syncPlayerSettingsAvailability();
+  }, 250);
 };
 if (window.__chessEnhancerApi?.onDomChange) {
   window.__chessEnhancerApi.onDomChange(onPageChange);

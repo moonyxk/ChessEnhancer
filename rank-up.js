@@ -329,6 +329,7 @@ function closeCurrentAnimation() {
   if (!animation) return;
   currentAnimation = undefined;
   clearTimeout(animation.timer);
+  clearTimeout(animation.watchTimer);
   animation.timers?.forEach(clearTimeout);
   animation.hideAnimation?.cancel();
   document.removeEventListener("keydown", animation.onKeyDown, true);
@@ -920,7 +921,7 @@ function buildMajorEffects(PIXI, app, { width, height, cx, cy, crestRadius, oldX
   };
 }
 
-function updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration) {
+function updatePixiEffects(ticker, elapsed, particles, shockwaves) {
   const time = Math.min(ticker.deltaMS, 64);
   elapsed.value += time;
 
@@ -953,12 +954,6 @@ function updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duratio
     shockwave.graphic.visible = true;
     shockwave.graphic.scale.set(0.35 + progress * 2.1);
     shockwave.graphic.alpha = shockwave.opacity * (1 - progress);
-  }
-
-  if (rays) {
-    const progress = Math.min(elapsed.value / duration, 1);
-    rays.rotation = elapsed.value * 0.000025;
-    rays.alpha = 0.22 * (1 - progress);
   }
 }
 
@@ -1019,7 +1014,6 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
     : height * 0.45;
   const particles = [];
   const shockwaves = [];
-  let rays = null;
   let major = null;
   const duration = kind === "major" ? MAJOR_DURATION : MINOR_DURATION;
 
@@ -1082,6 +1076,10 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
         scale: randomBetween(0.8, 1.2)
       });
     }
+    // Every particle must finish its fade-out before the ticker stops at MINOR_DURATION.
+    for (const particle of particles) {
+      particle.life = Math.max(0, Math.min(particle.life, MINOR_DURATION - 100 - particle.delay));
+    }
   }
 
   const elapsed = { value: Math.max(0, performance.now() - (animation.startedAt || performance.now())) };
@@ -1091,7 +1089,7 @@ async function mountPixiEffects(stage, kind, anchor, animation) {
       elapsed.value += dt;
       major.update(elapsed.value, dt);
     } else {
-      updatePixiEffects(ticker, elapsed, particles, shockwaves, rays, duration);
+      updatePixiEffects(ticker, elapsed, particles, shockwaves);
     }
     if (elapsed.value >= duration) app.stop();
   });
@@ -1194,15 +1192,19 @@ function addLetters(parent, text) {
 function playRankUpSound(animation) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) return;
+  // Align the impact with MAJOR_IMPACT on the animation clock; the storage read may have delayed us.
+  const elapsedMs = Math.max(0, performance.now() - (animation.startedAt || performance.now()));
+  if (elapsedMs > MAJOR_IMPACT + 250) return;
   try {
     const context = new AudioContextClass();
     animation.audio = context;
     context.resume?.();
-    const start = context.currentTime + 0.05;
     const master = context.createGain();
     master.gain.value = 0.22;
     master.connect(context.destination);
-    const impact = start + MAJOR_IMPACT / 1000;
+    const now = context.currentTime + 0.02;
+    const impact = now + Math.max(0, MAJOR_IMPACT - elapsedMs) / 1000;
+    const start = impact - MAJOR_IMPACT / 1000;
 
     const envelope = (gain, time, peak, duration) => {
       gain.gain.setValueAtTime(0.0001, time);
@@ -1221,24 +1223,28 @@ function playRankUpSound(animation) {
       oscillator.stop(time + duration + 0.05);
     };
 
-    const riser = context.createOscillator();
-    const riserFilter = context.createBiquadFilter();
-    const riserGain = context.createGain();
-    riser.type = "sawtooth";
-    riser.frequency.setValueAtTime(110, start);
-    riser.frequency.exponentialRampToValueAtTime(440, impact);
-    riserFilter.type = "lowpass";
-    riserFilter.frequency.setValueAtTime(200, start);
-    riserFilter.frequency.exponentialRampToValueAtTime(3200, impact);
-    riserGain.gain.setValueAtTime(0.0001, start);
-    riserGain.gain.exponentialRampToValueAtTime(0.35, impact - 0.05);
-    riserGain.gain.exponentialRampToValueAtTime(0.0001, impact + 0.05);
-    riser.connect(riserFilter).connect(riserGain).connect(master);
-    riser.start(start);
-    riser.stop(impact + 0.1);
+    const riserStart = Math.max(start, now);
+    if (impact - riserStart > 0.15) {
+      const riser = context.createOscillator();
+      const riserFilter = context.createBiquadFilter();
+      const riserGain = context.createGain();
+      riser.type = "sawtooth";
+      riser.frequency.setValueAtTime(110, riserStart);
+      riser.frequency.exponentialRampToValueAtTime(440, impact);
+      riserFilter.type = "lowpass";
+      riserFilter.frequency.setValueAtTime(200, riserStart);
+      riserFilter.frequency.exponentialRampToValueAtTime(3200, impact);
+      riserGain.gain.setValueAtTime(0.0001, riserStart);
+      riserGain.gain.exponentialRampToValueAtTime(0.35, impact - 0.05);
+      riserGain.gain.exponentialRampToValueAtTime(0.0001, impact + 0.05);
+      riser.connect(riserFilter).connect(riserGain).connect(master);
+      riser.start(riserStart);
+      riser.stop(impact + 0.1);
+    }
 
-    tone("sine", 75, start + 0.15, 0.22, 0.7, 42);
-    tone("sine", 75, start + 0.57, 0.22, 0.8, 42);
+    for (const [offset, peak] of [[0.15, 0.7], [0.57, 0.8]]) {
+      if (start + offset >= now) tone("sine", 75, start + offset, 0.22, peak, 42);
+    }
     tone("sine", 130, impact, 1, 1, 34);
 
     const noiseBuffer = context.createBuffer(1, context.sampleRate * 0.9, context.sampleRate);
@@ -1324,14 +1330,15 @@ function playDerankSequence(stage, animation, anchor, newRank, container) {
     return rect;
   };
 
-  // The emoji stays until the modal closes; the long-lived timer is replaced by this watcher.
+  // The emoji stays until the modal closes (polled here); animation.timer keeps the DERANK_MAX_STAY hard limit.
   const watch = () => {
+    if (currentAnimation !== animation) return;
     const rect = placeEmoji();
     if (!anchor.isConnected || !container?.isConnected || (!rect.width && !rect.height)) {
       closeCurrentAnimation();
       return;
     }
-    animation.timer = setTimeout(watch, 400);
+    animation.watchTimer = setTimeout(watch, 400);
   };
   const showEmoji = () => {
     placeEmoji();
@@ -1339,15 +1346,15 @@ function playDerankSequence(stage, animation, anchor, newRank, container) {
       { opacity: 0, transform: "translate(-30%, -40%) scale(.6)" },
       { opacity: 1, transform: "translate(-30%, -75%) scale(1)" }
     ], { duration: 450, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "forwards" });
-    clearTimeout(animation.timer);
-    animation.timer = setTimeout(watch, 400);
+    clearTimeout(animation.watchTimer);
+    animation.watchTimer = setTimeout(watch, 400);
   };
 
   if (reducedMotion) {
     pill.remove();
     emoji.style.opacity = "1";
-    clearTimeout(animation.timer);
-    animation.timer = setTimeout(watch, 400);
+    clearTimeout(animation.watchTimer);
+    animation.watchTimer = setTimeout(watch, 400);
     return;
   }
 
@@ -1460,7 +1467,7 @@ function playMinorSequence(stage, animation, anchor, newRank) {
   timers.push(setTimeout(() => {
     // Pop: swap to the new rank, scale overshoot, and a fading white ring.
     for (const element of [pill, fill, label]) element.getAnimations().forEach((item) => item.cancel());
-        setRankLabel(label, newRank);
+    setRankLabel(label, newRank);
     pill.animate([
       { transform: "scale(1.5)" },
       { transform: "scale(.92)", offset: 0.55 },
@@ -1516,6 +1523,7 @@ function showRankUp({ kind, oldRank, newRank, anchor = null, container = null } 
     audio: null,
     hideAnimation: null,
     timers: [],
+    watchTimer: null,
     startedAt: performance.now(),
     timer: setTimeout(closeCurrentAnimation, kind === "major" ? 6800 : kind === "derank" ? DERANK_MAX_STAY : MINOR_DURATION + 100)
   };

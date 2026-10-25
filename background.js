@@ -1,4 +1,5 @@
 const CHESS_URL = /^https:\/\/(www\.)?chess\.com\//;
+const LICHESS_PGN_MAX_LENGTH = 200 * 1024;
 const DAILY_KEYS = ["dailyGameLimit", "dailyGameLimitEnabled", "dailyGameDate", "dailyGamesToday"];
 const ZEN_TOGGLE_DEFAULTS = {
   name: "opponent",
@@ -75,16 +76,37 @@ async function updateBadge() {
   }
 }
 
+// The badge must roll over to a fresh day even when no storage key changes.
+const MIDNIGHT_ALARM = "daily-limit-midnight";
+
+function scheduleMidnightAlarm() {
+  const next = new Date();
+  next.setHours(24, 0, 1, 0);
+  Promise.resolve(chrome.alarms.create(MIDNIGHT_ALARM, { when: next.getTime() }))
+    .catch((error) => console.error("ChessEnhancer: Could not schedule the midnight badge update.", error));
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== MIDNIGHT_ALARM) return;
+  updateBadge();
+  scheduleMidnightAlarm();
+});
+
+function refreshBadgeAndSchedule() {
+  updateBadge();
+  scheduleMidnightAlarm();
+}
+
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "local" && DAILY_KEYS.some((key) => changes[key])) updateBadge();
 });
-chrome.runtime.onStartup.addListener(updateBadge);
-chrome.runtime.onInstalled.addListener(updateBadge);
+chrome.runtime.onStartup.addListener(refreshBadgeAndSchedule);
+chrome.runtime.onInstalled.addListener(refreshBadgeAndSchedule);
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.remove(["playerOne", "playerTwo"])
     .catch((error) => console.error("ChessEnhancer: Could not clear legacy player settings.", error));
 });
-updateBadge();
+refreshBadgeAndSchedule();
 
 // Rank-up rendering and Lichess import.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -106,16 +128,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message?.type === "COUNT_GAME_START") {
     if (!CHESS_URL.test(sender.url || "")) {
-      sendResponse({ ok: false });
+      sendResponse({ ok: false, counted: false, reached: false });
       return false;
     }
     dailyCountQueue = dailyCountQueue
       .then(recordDailyGameStart)
-      .then(() => sendResponse({ ok: true }))
-      .catch(() => sendResponse({ ok: false }));
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch(() => sendResponse({ ok: false, counted: false, reached: false }));
     return true;
   }
   if (message?.type === "OPEN_RANK_UP_PREVIEW") {
+    if (sender.id !== chrome.runtime.id || !sender.tab?.id || !CHESS_URL.test(sender.url || "")) {
+      sendResponse({ ok: false });
+      return false;
+    }
     chrome.tabs.create({ url: chrome.runtime.getURL("rank-up-preview.html") })
       .then(() => sendResponse({ ok: true }))
       .catch((error) => {
@@ -135,6 +161,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === "IMPORT_LICHESS" && typeof message.pgn === "string") {
+    if (!sender.tab?.id || !CHESS_URL.test(sender.url || "") || !message.pgn.trim() || message.pgn.length > LICHESS_PGN_MAX_LENGTH) {
+      sendResponse({ ok: false });
+      return false;
+    }
     importToLichess(message.pgn)
       .then((url) => sendResponse({ ok: true, url }))
       .catch(() => sendResponse({ ok: false }));
@@ -157,13 +187,14 @@ async function recordDailyGameStart() {
   const limit = Number.isInteger(saved.dailyGameLimit) && saved.dailyGameLimit >= 1 ? saved.dailyGameLimit : disabledByZero ? 1 : 3;
   const enabled = !disabledByZero && saved.dailyGameLimitEnabled !== false;
   const stored = saved.dailyGameDate === today && Number.isInteger(saved.dailyGamesToday) ? Math.max(0, saved.dailyGamesToday) : 0;
-  if (enabled && stored >= limit) return;
+  if (enabled && stored >= limit) return { counted: false, reached: true };
   await chrome.storage.local.set({
     dailyGameLimit: limit,
     ...(disabledByZero ? { dailyGameLimitEnabled: false } : {}),
     dailyGameDate: today,
     dailyGamesToday: stored + 1
   });
+  return { counted: true, reached: enabled && stored + 1 >= limit };
 }
 
 // Risk factor: reads the opponent's public game history (read-only, no cookies, nothing is sent anywhere else).

@@ -80,7 +80,8 @@
   /* ---------- Helpers ---------- */
 
   const isGamePath = () => /^\/(game|play)(\/|$)/.test(location.pathname);
-  const isBotGamePath = () => /^\/play\/computer(?:\/|$)/i.test(location.pathname);
+  // Bot games are played on /play/computer and reopened on /game/computer/<id>; both show the bot as the top player.
+  const isBotGamePath = () => /^\/(?:play|game)\/computer(?:\/|$)/i.test(location.pathname);
   const isCoachGamePath = () => /^\/(?:play|game)\/coach(?:\/|$)/i.test(location.pathname);
   const isLocalScorePath = () => isBotGamePath() || isCoachGamePath();
   const isFriendsPath = () => /^\/friends\/?$/.test(location.pathname) || /^\/member\/[^/]+\/friends\/?$/.test(location.pathname);
@@ -102,10 +103,10 @@
 
   let toastTimer;
   function toast(message) {
-    let element = document.getElementById("ce-x-toast");
+    let element = document.getElementById("ce-x-toast-box");
     if (!element) {
       element = document.createElement("div");
-      element.id = "ce-x-toast";
+      element.id = "ce-x-toast-box";
       document.body.append(element);
     }
     element.textContent = message;
@@ -155,21 +156,30 @@
   }
 
   let context = null;
+  let contextMissUrl = "";
   function readContext() {
     if (context) return context;
+    // The context script is part of the initial HTML, so a failed scan is not repeated for the same URL.
+    if (contextMissUrl === location.href) return null;
     for (const script of document.querySelectorAll("script:not([src])")) {
       const match = script.textContent.match(/context\s*=\s*(\{[\s\S]*?\});/);
       if (!match) continue;
       try {
         const parsed = JSON.parse(match[1]);
-        if (parsed?.user?.username) {
-          context = { username: parsed.user.username, userId: parsed.user.id, csrf: parsed.csrf?.token ?? "" };
+        if (typeof parsed?.user?.username === "string" && parsed.user.username) {
+          const userId = Number(parsed.user.id);
+          context = {
+            username: parsed.user.username,
+            userId: Number.isSafeInteger(userId) && userId > 0 ? userId : undefined,
+            csrf: parsed.csrf?.token ?? ""
+          };
           return context;
         }
       } catch (error) {
         // Invalid context object; check the next script.
       }
     }
+    contextMissUrl = location.href;
     return null;
   }
 
@@ -266,8 +276,8 @@
       isGameOver: next.isGameOver === true,
       result: GAME_RESULTS.has(next.result) ? next.result : "*",
       moveCount: Number.isSafeInteger(next.moveCount) && next.moveCount >= 0 ? next.moveCount : 0,
-      white: typeof next.white === "string" ? next.white : "",
-      black: typeof next.black === "string" ? next.black : ""
+      white: typeof next.white === "string" ? next.white.slice(0, 100) : "",
+      black: typeof next.black === "string" ? next.black.slice(0, 100) : ""
     };
     const previous = gameState;
     gameState = next;
@@ -278,6 +288,9 @@
     tick();
   }
 
+  // Accepted risk: page scripts share this window and can post spoofed GAME_STATE/PGN messages
+  // (a nonce would not help because the page can read it too). Every value is therefore type-checked
+  // and normalized in handleGameState, and PGN text is only forwarded on an explicit user click.
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin || event.data?.source !== FROM_MAIN) return;
     const { type } = event.data;
@@ -303,7 +316,7 @@
     const counted = state.moveCount > 0 && state.result !== "*";
     const result = state.result !== "*" ? myResult(state) : null;
     if (result && (state.moveCount > 0 || isLocalScorePath())) {
-      lifetimeAddResult(result).catch((error) => {
+      lifetimeAddResult(result, state).catch((error) => {
         console.error("ChessEnhancer: Could not save lifetime score.", error);
       });
     }
@@ -412,7 +425,15 @@
     const storageKey = isLocalRecord ? botScoreStorageKey(context, opponent) : "";
     if (opponent !== lifetime.opponent || isLocalRecord !== lifetime.isLocalRecord || storageKey !== lifetime.storageKey) {
       const failedKey = isLocalRecord ? storageKey : `chesscom:${opponent.toLowerCase()}`;
-      if (lifetime.failedKey === failedKey && Date.now() - lifetime.failedAt < 30000) return;
+      if (lifetime.failedKey === failedKey && Date.now() - lifetime.failedAt < 30000) {
+        removeLifetime();
+        lifetime.opponent = "";
+        lifetime.isLocalRecord = false;
+        lifetime.storageKey = "";
+        lifetime.score = null;
+        lifetime.token += 1;
+        return;
+      }
       lifetime.opponent = opponent;
       lifetime.isLocalRecord = isLocalRecord;
       lifetime.storageKey = storageKey;
@@ -424,6 +445,9 @@
         if (isLocalRecord) {
           score = await loadBotScore(storageKey);
         } else {
+          if (!Number.isSafeInteger(context.userId) || context.userId < 1) {
+            throw new Error("Logged-in account did not provide a valid user ID.");
+          }
           const info = await fetchJson(`/callback/user/popup/${encodeURIComponent(opponent)}`);
           if (!Number.isSafeInteger(info?.userId) || info.userId < 1) {
             throw new Error("Opponent profile did not return a valid user ID.");
@@ -453,7 +477,7 @@
     renderLifetime();
   }
 
-  async function lifetimeAddResult(result) {
+  async function lifetimeAddResult(result, state) {
     if (!settings.lifetimeScore || !result) return;
     if (isLocalScorePath()) {
       const context = readContext();
@@ -478,7 +502,11 @@
       }
       return;
     }
-    if (!lifetime.score) return;
+    if (!lifetime.score || lifetime.isLocalRecord) return;
+    // Only count the result if the finished game was against the opponent whose score is shown.
+    const color = state ? myColor(state) : null;
+    const finishedOpponent = color === "white" ? state.black : color === "black" ? state.white : "";
+    if (!finishedOpponent || finishedOpponent.toLowerCase() !== lifetime.opponent.toLowerCase()) return;
     lifetime.score = { ...lifetime.score, [result]: lifetime.score[result] + 1 };
     renderLifetime();
   }
@@ -619,7 +647,7 @@
     const username = readFriendsUsername();
     if (!username) return;
     if (!friendsStats) {
-      // Wait 30 seconds after an error to avoid retrying every 500 ms.
+      // Wait 30 seconds after an error to avoid retrying on every tick.
       if (friendsLoading || Date.now() - friendsFailedAt < 30000) return;
       friendsLoading = true;
       try {
@@ -675,8 +703,9 @@
 #ce-x-session-result .ce-lose { color: #fa412d; }`;
 
   const emptyStats = () => ({ win: 0, draw: 0, lose: 0, streak: 0, best: 0 });
-  const session = { phase: "off", stats: emptyStats(), startedAt: 0, ratingStart: null, countdown: 0, paused: false, searchingSince: 0, hasStartedFirst: false };
+  const session = { phase: "off", stats: emptyStats(), startedAt: 0, ratingStart: null, countdown: 0, paused: false, searchingSince: 0, hasStartedFirst: false, resultPending: false };
   let sessionTimer = null;
+  let sessionResultTimer = 0;
 
   const sessionFinished = () => session.stats.win + session.stats.draw + session.stats.lose;
 
@@ -731,10 +760,10 @@
         <div class="ce-row">${SESSION_PRESETS.map(([label, goal, unit]) => `<button type="button" data-preset="${goal}:${unit}">${label}</button>`).join("")}</div>
         <div class="ce-row"><button type="button" data-primary data-action="start">Start</button><button type="button" data-action="close">Close</button></div>`;
     } else {
-      const status = session.phase === "searching" ? "Finding a game …" : session.phase === "between" ? `Next game in ${session.countdown}` : "Game in progress";
+      const status = session.resultPending ? "Session complete" : session.phase === "searching" ? "Finding a game …" : session.phase === "between" ? `Next game in ${session.countdown}` : "Game in progress";
       body = `<div>${status}</div>
-        ${session.phase === "between" ? `<div class="ce-bar" style="width:${Math.max(0, session.countdown) * 33.3}%"></div>` : ""}
-        <div class="ce-row"><button type="button" data-action="pause">${session.paused ? "Resume" : "Pause"}</button><button type="button" data-action="end">End</button></div>`;
+        ${session.phase === "between" && !session.resultPending ? `<div class="ce-bar" style="width:${Math.max(0, session.countdown) * 33.3}%"></div>` : ""}
+        <div class="ce-row">${session.resultPending ? "" : `<button type="button" data-action="pause">${session.paused ? "Resume" : "Pause"}</button>`}<button type="button" data-action="end">End</button></div>`;
     }
     const markup = `<h2>${sessionTitle()}</h2><div class="ce-body">${body}</div>`;
     if (panel.dataset.markup !== markup) {
@@ -777,15 +806,21 @@
         toast("Could not turn off Session mode.");
       }
     } else if (action === "pause") {
+      if (session.resultPending) return;
       session.paused = !session.paused;
       renderSession();
     } else if (action === "end") {
+      clearTimeout(sessionResultTimer);
+      sessionResultTimer = 0;
       if (sessionFinished() > 0) sessionShowResult();
       else sessionReset("setup");
     }
   }
 
   function sessionReset(phase) {
+    clearTimeout(sessionResultTimer);
+    sessionResultTimer = 0;
+    session.resultPending = false;
     session.phase = phase;
     session.stats = emptyStats();
     session.startedAt = 0;
@@ -799,29 +834,60 @@
     renderSession();
   }
 
-  // Starts a game with a click. If content.js does not recognize the button as a game start,
-  // count the game toward the daily limit through its API.
+  function dailyLimitReached() {
+    try {
+      return window.__chessEnhancerApi?.isDailyLimitReached?.() === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function sessionStopForLimit() {
+    toast("Daily game limit reached. Session ended.");
+    if (sessionFinished() > 0) sessionShowResult();
+    else sessionReset("setup");
+  }
+
+  // Starts a game with a click. content.js counts clicks on elements it recognizes as game starts
+  // (including programmatic clicks); only other elements are counted here, so nothing is counted twice.
+  // Returns "limit" without clicking when the daily game limit has been reached.
   function clickGameStart(selector) {
+    if (dailyLimitReached()) return "limit";
     const element = document.querySelector(selector);
     if (!element) return false;
-    element.click();
     const api = window.__chessEnhancerApi;
-    if (api?.countGameStart && !api.isGameStartElement?.(element)) api.countGameStart();
+    const countedByContent = Boolean(api?.isGameStartElement?.(element));
+    element.click();
+    if (api?.countGameStart && !countedByContent) api.countGameStart();
     return true;
   }
 
   function sessionLaunchGame() {
+    if (dailyLimitReached()) {
+      sessionStopForLimit();
+      return;
+    }
     session.phase = "searching";
     session.searchingSince = Date.now();
     if (!session.hasStartedFirst) {
       document.querySelector(NEW_GAME_TAB_SELECTOR)?.click();
       setTimeout(() => {
         if (session.phase !== "searching") return;
-        if (clickGameStart(START_GAME_BUTTON_SELECTOR)) session.hasStartedFirst = true;
+        const started = clickGameStart(START_GAME_BUTTON_SELECTOR);
+        if (started === "limit") sessionStopForLimit();
+        else if (started) session.hasStartedFirst = true;
         else sessionAbortSearch();
       }, 150);
-    } else if (!clickGameStart(NEXT_GAME_BUTTON_SELECTOR)) {
-      sessionAbortSearch();
+    } else {
+      const started = clickGameStart(NEXT_GAME_BUTTON_SELECTOR);
+      if (started === "limit") {
+        sessionStopForLimit();
+        return;
+      }
+      if (!started) {
+        sessionAbortSearch();
+        return;
+      }
     }
     renderSession();
   }
@@ -858,9 +924,14 @@
       stats.best = Math.max(stats.best, stats.streak);
     }
     if (sessionGoalReached(true) && sessionFinished() > 0) {
-      setTimeout(sessionShowResult, 1500);
+      clearTimeout(sessionResultTimer);
+      sessionResultTimer = setTimeout(() => {
+        sessionResultTimer = 0;
+        sessionShowResult();
+      }, 1500);
       session.phase = "between";
       session.paused = true;
+      session.resultPending = true;
       renderSession();
       return;
     }
@@ -879,6 +950,9 @@
 
   function sessionShowResult() {
     if (session.phase === "off" || session.phase === "finished") return;
+    clearTimeout(sessionResultTimer);
+    sessionResultTimer = 0;
+    session.resultPending = false;
     session.phase = "finished";
     const { stats } = session;
     const ratingEnd = bottomRating();
@@ -902,6 +976,7 @@
   }
 
   function sessionStep() {
+    if (session.resultPending || session.phase === "finished") return;
     if (session.phase === "searching" && !session.paused && Date.now() - session.searchingSince > 30000) {
       sessionAbortSearch();
       return;
@@ -955,6 +1030,20 @@
   }
 
   // The native popup is hidden by RESIGN_CSS; once it opens after the second click, confirm it automatically.
+  // If the confirm button cannot be found, reveal the native popup so the user can still confirm or cancel.
+  let resignRevealTimer = 0;
+  function revealNativeResign() {
+    const root = document.documentElement;
+    root.dataset.ceResignNative = "true";
+    clearInterval(resignRevealTimer);
+    resignRevealTimer = setInterval(() => {
+      if (document.querySelector(RESIGN_POPOVER_SELECTOR)) return;
+      clearInterval(resignRevealTimer);
+      resignRevealTimer = 0;
+      delete root.dataset.ceResignNative;
+    }, 500);
+  }
+
   function confirmNativeResign() {
     let tries = 0;
     const timer = setInterval(() => {
@@ -964,6 +1053,7 @@
         confirm.click();
       } else if (++tries > 20) {
         clearInterval(timer);
+        revealNativeResign();
       }
     }, 50);
   }
@@ -1043,12 +1133,29 @@
       setTimeout(() => window.dispatchEvent(new Event("resize")), 150);
     }
     if (!settings.fullHeightBoard) {
+      if (navCollapsed) {
+        // Only undo classes this code added, so a sidebar the user collapsed stays collapsed.
+        document.querySelectorAll('.nav-component[data-ce-collapsed="true"]').forEach((nav) => {
+          nav.classList.remove("collapsed");
+          delete nav.dataset.ceCollapsed;
+        });
+        if (document.body.dataset.ceNavCollapsed === "true") {
+          document.body.classList.remove("nav-collapsed");
+          delete document.body.dataset.ceNavCollapsed;
+        }
+      }
       navCollapsed = false;
     } else if (!navCollapsed) {
       const nav = document.querySelector(".nav-component");
       if (nav) {
-        nav.classList.add("collapsed");
-        document.body.classList.add("nav-collapsed");
+        if (!nav.classList.contains("collapsed")) {
+          nav.classList.add("collapsed");
+          nav.dataset.ceCollapsed = "true";
+        }
+        if (!document.body.classList.contains("nav-collapsed")) {
+          document.body.classList.add("nav-collapsed");
+          document.body.dataset.ceNavCollapsed = "true";
+        }
         navCollapsed = true;
       }
     }
@@ -1095,7 +1202,7 @@
   const RISK_CSS = `.${RISK_BADGE_CLASS} { display: inline-flex; align-items: center; margin-inline-start: 6px; padding: 1px 7px; border-radius: 10px; font: 700 11px/16px system-ui, sans-serif; white-space: nowrap; cursor: help; color: var(--ce-risk, #9b9893); background: color-mix(in srgb, var(--ce-risk, #9b9893) 18%, transparent); border: 1px solid color-mix(in srgb, var(--ce-risk, #9b9893) 45%, transparent); } .${RISK_BADGE_CLASS}[data-level="low"] { --ce-risk: #81b64c; } .${RISK_BADGE_CLASS}[data-level="medium"] { --ce-risk: #f5c242; } .${RISK_BADGE_CLASS}[data-level="high"] { --ce-risk: #e5524f; }`;
 
   const riskResults = new Map();
-  let riskStorageLoaded = false;
+
 
   const riskLevel = (risk) => risk <= 15 ? "low" : risk <= 70 ? "medium" : "high";
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -1112,6 +1219,14 @@
       if (time >= 0) times.push(time);
     }
     return times;
+  }
+
+  // Number of full moves in a PGN; headers (dates) and {comments} (clock decimals) are ignored.
+  function countMoves(pgn) {
+    const moveText = String(pgn || "")
+      .replace(/^\s*\[[^\]\n]*\]\s*$/gm, " ")
+      .replace(/\{[^}]*\}/g, " ");
+    return (moveText.match(/(?:^|\s)\d+\.(?!\.)/g) || []).length;
   }
 
   function analyzeRisk(username, data) {
@@ -1132,7 +1247,7 @@
       const opponent = isWhite ? game.black : game.white;
       const won = me.result === "win";
       if (won) wins += 1;
-      const moves = (game.pgn.match(/\d+\.(?!\.)/g) || []).length;
+      const moves = countMoves(game.pgn);
       let score = 0;
 
       const accuracy = Number(game.accuracies?.[isWhite ? "white" : "black"]);
@@ -1189,30 +1304,71 @@
     return { risk: clamp(Math.round(risk), 0, 100), games: games.length, reasons };
   }
 
-  async function loadRiskStorage() {
-    if (riskStorageLoaded) return;
-    riskStorageLoaded = true;
-    try {
-      const saved = (await chrome.storage.local.get(RISK_CACHE_KEY))[RISK_CACHE_KEY] || {};
-      for (const [name, entry] of Object.entries(saved)) {
-        if (Date.now() - entry.at < RISK_CACHE_TTL && !riskResults.has(name)) riskResults.set(name, { state: "done", ...entry });
-      }
-    } catch (error) {
-      console.warn("ChessEnhancer: Could not read risk cache.", error);
-    }
+  function normalizeRiskEntry(entry) {
+    if (!entry || typeof entry !== "object" || !Number.isFinite(entry.at)) return null;
+    const risk = entry.risk === null ? null : Number.isFinite(entry.risk) ? clamp(Math.round(entry.risk), 0, 100) : undefined;
+    if (risk === undefined) return null;
+    return {
+      risk,
+      games: Number.isSafeInteger(entry.games) && entry.games >= 0 ? entry.games : 0,
+      reasons: Array.isArray(entry.reasons) ? entry.reasons.filter((reason) => typeof reason === "string") : [],
+      at: entry.at
+    };
   }
 
-  async function saveRiskStorage() {
-    const entries = [...riskResults.entries()]
-      .filter(([, entry]) => entry.state === "done")
-      .sort((left, right) => right[1].at - left[1].at)
-      .slice(0, RISK_CACHE_MAX)
-      .map(([name, { risk, games, reasons, at }]) => [name, { risk, games, reasons, at }]);
-    await chrome.storage.local.set({ [RISK_CACHE_KEY]: Object.fromEntries(entries) });
+  async function readRiskStorage() {
+    const saved = (await chrome.storage.local.get(RISK_CACHE_KEY))[RISK_CACHE_KEY];
+    const entries = new Map();
+    if (!saved || typeof saved !== "object") return entries;
+    for (const [name, value] of Object.entries(saved)) {
+      const entry = normalizeRiskEntry(value);
+      if (entry && Date.now() - entry.at < RISK_CACHE_TTL) entries.set(name, entry);
+    }
+    return entries;
+  }
+
+  // Loads the shared cache once; requestRisk waits for it so cached players are not fetched again.
+  let riskStoragePromise = null;
+  function loadRiskStorage() {
+    if (!riskStoragePromise) {
+      riskStoragePromise = readRiskStorage().then((saved) => {
+        for (const [name, entry] of saved) {
+          const existing = riskResults.get(name);
+          if (!existing || existing.state === "loading" || (existing.state === "done" && existing.at < entry.at)) {
+            riskResults.set(name, { state: "done", ...entry });
+          }
+        }
+      }).catch((error) => {
+        console.warn("ChessEnhancer: Could not read risk cache.", error);
+      });
+    }
+    return riskStoragePromise;
+  }
+
+  // Merges this tab's results into the stored cache (newest entry per player wins) so tabs do not overwrite each other.
+  let riskSaveQueue = Promise.resolve();
+  function saveRiskStorage() {
+    const result = riskSaveQueue.then(async () => {
+      const merged = await readRiskStorage();
+      for (const [name, entry] of riskResults) {
+        if (entry.state !== "done") continue;
+        const normalized = normalizeRiskEntry(entry);
+        if (!normalized || Date.now() - normalized.at >= RISK_CACHE_TTL) continue;
+        const stored = merged.get(name);
+        if (!stored || stored.at < normalized.at) merged.set(name, normalized);
+      }
+      const entries = [...merged.entries()]
+        .sort((left, right) => right[1].at - left[1].at)
+        .slice(0, RISK_CACHE_MAX);
+      await chrome.storage.local.set({ [RISK_CACHE_KEY]: Object.fromEntries(entries) });
+    });
+    riskSaveQueue = result.catch(() => {});
+    return result;
   }
 
   async function requestRisk(username) {
     const name = username.toLowerCase();
+    await loadRiskStorage();
     const existing = riskResults.get(name);
     if (existing?.state === "loading") return;
     if (existing?.state === "done" && Date.now() - existing.at < RISK_CACHE_TTL) return;
@@ -1223,9 +1379,11 @@
       if (!response?.ok) throw new Error("Could not load games");
       const result = response.notFound ? { risk: null, games: 0, reasons: [] } : analyzeRisk(name, response);
       riskResults.set(name, { state: "done", ...result, at: Date.now() });
-      await saveRiskStorage();
+      scheduleTick();
+      saveRiskStorage().catch((error) => console.warn("ChessEnhancer: Could not save risk cache.", error));
     } catch (error) {
       riskResults.set(name, { state: "failed", at: Date.now() });
+      scheduleTick();
       console.warn("ChessEnhancer: Could not calculate risk factor.", error);
     }
   }
@@ -1251,7 +1409,7 @@
       removeRiskBadges();
       return;
     }
-    loadRiskStorage().catch(() => {});
+    loadRiskStorage();
     const own = (readContext()?.username || readFriendsUsername() || "").toLowerCase();
     for (const side of ["top", "bottom"]) {
       const usernameElement = playerContainer(side)?.querySelector(USERNAME_SELECTOR);
@@ -1276,7 +1434,7 @@
     }
   }
 
-  const RESIGN_CSS = `${RESIGN_POPOVER_SELECTOR} { opacity: 0 !important; pointer-events: none !important; } [data-ce-resign-armed="true"] { position: relative !important; background: #d93a3a !important; border-color: #d93a3a !important; color: transparent !important; } [data-ce-resign-armed="true"] > * { visibility: hidden !important; } [data-ce-resign-armed="true"]::after { content: "Really?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }`;
+  const RESIGN_CSS = `html:not([data-ce-resign-native="true"]) ${RESIGN_POPOVER_SELECTOR} { opacity: 0 !important; pointer-events: none !important; } [data-ce-resign-armed="true"] { position: relative !important; background: #d93a3a !important; border-color: #d93a3a !important; color: transparent !important; } [data-ce-resign-armed="true"] > * { visibility: hidden !important; } [data-ce-resign-armed="true"]::after { content: "Really?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }`;
 
   const FEATURE_STYLES = {
     hideAboutMe: ["aboutme", `#user-popover, .floating-modal-component { display: none !important; } [data-test-element="user-tagline-username"] { pointer-events: none !important; user-select: none !important; }`],
@@ -1291,7 +1449,7 @@
     friendsScore: ["friends", ".ce-my-score-row { border-left: 3px solid #81b64c !important; background-color: rgb(129 182 76 / 15%) !important; }"],
     riskFactor: ["risk", RISK_CSS]
   };
-  const TOAST_CSS = `#ce-x-toast { position: fixed; bottom: 24px; left: 50%; z-index: 10002; padding: 10px 16px; border-radius: 8px; color: #fff; background: #262421; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); font: 14px system-ui, sans-serif; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity 0.2s; } #ce-x-toast[data-show="true"] { opacity: 1; }`;
+  const TOAST_CSS = `#ce-x-toast-box { position: fixed; bottom: 24px; left: 50%; z-index: 10002; padding: 10px 16px; border-radius: 8px; color: #fff; background: #262421; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); font: 14px system-ui, sans-serif; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity 0.2s; } #ce-x-toast-box[data-show="true"] { opacity: 1; }`;
 
   function applySettings() {
     setStyle("toast", TOAST_CSS);
@@ -1356,5 +1514,48 @@
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === "SHOW_TOAST" && typeof message.text === "string") toast(message.text.slice(0, 120));
   });
-  setInterval(tick, 500);
+
+  // Ticks follow DOM changes (throttled) with a slower fallback timer and pause while the tab is hidden.
+  // The Session countdown and search timeout use their own 1-second timer and are not affected.
+  const TICK_THROTTLE_MS = 500;
+  const TICK_FALLBACK_MS = 2000;
+  let tickQueued = 0;
+  let lastTickAt = 0;
+  let domSubscribed = false;
+  function scheduleTick() {
+    if (document.hidden || tickQueued) return;
+    tickQueued = setTimeout(() => {
+      tickQueued = 0;
+      if (document.hidden) return;
+      lastTickAt = Date.now();
+      tick();
+    }, Math.max(0, lastTickAt + TICK_THROTTLE_MS - Date.now()));
+  }
+  let fallbackObserver = null;
+  function subscribeDomChanges() {
+    if (domSubscribed || typeof window.__chessEnhancerApi?.onDomChange !== "function") return;
+    // Pure text updates (e.g. running clocks) are left to the fallback timer.
+    window.__chessEnhancerApi.onDomChange((records) => {
+      if (Array.isArray(records) && records.length && records.every((record) => record.type === "characterData")) return;
+      scheduleTick();
+    });
+    domSubscribed = true;
+    fallbackObserver?.disconnect();
+    fallbackObserver = null;
+  }
+  subscribeDomChanges();
+  if (!domSubscribed) {
+    // content.js is normally loaded first; observe the DOM directly until its shared observer exists.
+    fallbackObserver = new MutationObserver(() => {
+      subscribeDomChanges();
+      scheduleTick();
+    });
+    fallbackObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+  document.addEventListener("visibilitychange", scheduleTick);
+  window.addEventListener("resize", scheduleTick);
+  setInterval(() => {
+    subscribeDomChanges();
+    scheduleTick();
+  }, TICK_FALLBACK_MS);
 })();

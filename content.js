@@ -42,10 +42,24 @@ const DAILY_GAME_BUTTON_SELECTOR = [
   ".daily-game-footer-game-over button",
   ".live-game-buttons-game-over button",
   ".custom-game-options-play-button",
-  ".game-over-buttons-button"
+  ".game-over-buttons-button",
+  // Session mode (extras.js) starts games through these buttons.
+  ".new-game-primary > button",
+  ".new-game-buttons-buttons button"
 ].join(", ");
 const DAILY_GAME_LINK_SELECTOR = ".play-quick-links-play-x-min";
 const DAILY_GAME_START_SELECTOR = `${DAILY_GAME_BUTTON_SELECTOR}, ${DAILY_GAME_LINK_SELECTOR}`;
+// Game-over and new-game button groups also contain review/analysis/share buttons; these never start a game.
+const DAILY_GAME_NON_START_PATTERN = /review|analy[sz]|share|download|export|\bpgn\b|explorer|report|chat|resign|abort|takeback/i;
+const DAILY_GAME_REPEAT_CLICK_MS = 2000;
+const DAILY_LIMIT_BLOCKED_CLASS = "ce-daily-limit-blocked";
+const DAILY_LIMIT_MESSAGE = "Daily game limit reached. You can play again tomorrow.";
+const APPLY_DELAY_MS = 100;
+const ZEN_APPLY_DELAY_MS = 20;
+// Flair images on Chess.com are served from a /chess-flair/ path.
+const FLAIR_URL_PATTERN = /^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\/(?:[^?#]*\/)?chess-flair\//i;
+const FLAIR_PICKER_CANDIDATE_SELECTOR = '[class*="flair" i], [data-cy*="flair" i], [data-test-element*="flair" i]';
+const FLAIR_PICKER_OPTION_SELECTOR = 'button, label, input, li, [role="option"], [role="radio"], [role="button"]';
 const TIME_CONTROL_ICON_SELECTOR = "span.time-selector-icon, span.tabs-icon";
 const TIER_ROOT_CLASS = "ce-tier-on";
 // Tiers from "Bronze I" through "Legendary IV", followed by the three champion titles. Icons come from rank-icons.js.
@@ -115,7 +129,9 @@ let applyTimer;
 let applyIdleHandle;
 let domObserver;
 let pendingFullApply = false;
+let pendingUrgentApply = false;
 const pendingDirtyRows = new Set();
+const lastGameStartClicks = new WeakMap();
 let dailyGameState;
 let dailyReloadQueued = false;
 let rankHistoryQueue = Promise.resolve();
@@ -176,10 +192,20 @@ function isDailyLimitReached() {
     && dailyGameState.gamesToday >= dailyGameState.limit);
 }
 
-async function recordDailyGameStart() {
+async function recordDailyGameStart(countedLocally = false) {
   try {
     const response = await chrome.runtime.sendMessage({ type: "COUNT_GAME_START" });
-    if (response?.ok) return;
+    // Older service workers reply { ok: true }; newer ones add { counted, reached }.
+    if (response?.ok) {
+      if (response.counted === false) {
+        // Not counted (for example, another tab already reached the limit): drop the optimistic local increment.
+        if (countedLocally && dailyGameState?.date === localDateKey()) {
+          dailyGameState.gamesToday = Math.max(0, dailyGameState.gamesToday - 1);
+        }
+        if (response.reached) notifyDailyLimit(DAILY_LIMIT_MESSAGE);
+      }
+      return;
+    }
   } catch (error) {
     // Fall back to counting locally when the service worker is unavailable.
   }
@@ -212,51 +238,68 @@ async function recordDailyGameStart() {
   applyDailyGameLimit();
 }
 
+function isNonStartGameElement(element) {
+  const attributes = [...element.attributes]
+    .filter((attribute) => !attribute.name.startsWith("data-ce-") && attribute.name !== "title")
+    .map((attribute) => attribute.value);
+  const text = [element.textContent, element.getAttribute("aria-label"), element.dataset.ceDailyLimitOriginalTitle ?? element.title, ...attributes]
+    .filter(Boolean)
+    .join(" ");
+  return DAILY_GAME_NON_START_PATTERN.test(text);
+}
+
+// Returns the recognized game-start element for a click target (closest match), or null.
+function findGameStartElement(target) {
+  if (!(target instanceof Element)) return null;
+  const element = target.closest(DAILY_GAME_START_SELECTOR);
+  return element && !isNonStartGameElement(element) ? element : null;
+}
+
+function gameStartElements() {
+  return [...document.querySelectorAll(DAILY_GAME_START_SELECTOR)].filter((element) => !isNonStartGameElement(element));
+}
+
+function blockGameStartElement(element) {
+  if (element.dataset.ceDailyLimitBlocked !== "true") {
+    element.dataset.ceDailyLimitOriginalAriaDisabled = element.getAttribute("aria-disabled") ?? "";
+    element.dataset.ceDailyLimitHadAriaDisabled = String(element.hasAttribute("aria-disabled"));
+    element.dataset.ceDailyLimitOriginalTitle = element.getAttribute("title") ?? "";
+    element.dataset.ceDailyLimitHadTitle = String(element.hasAttribute("title"));
+    element.dataset.ceDailyLimitBlocked = "true";
+  }
+  if (element.getAttribute("aria-disabled") !== "true") element.setAttribute("aria-disabled", "true");
+  if (element.getAttribute("title") !== DAILY_LIMIT_MESSAGE) element.setAttribute("title", DAILY_LIMIT_MESSAGE);
+  if (!element.classList.contains(DAILY_LIMIT_BLOCKED_CLASS)) element.classList.add(DAILY_LIMIT_BLOCKED_CLASS);
+}
+
+function unblockGameStartElement(element) {
+  element.classList.remove(DAILY_LIMIT_BLOCKED_CLASS);
+  if (element.dataset.ceDailyLimitHadAriaDisabled === "true") {
+    element.setAttribute("aria-disabled", element.dataset.ceDailyLimitOriginalAriaDisabled || "");
+  } else {
+    element.removeAttribute("aria-disabled");
+  }
+  if (element.dataset.ceDailyLimitHadTitle === "true") {
+    element.setAttribute("title", element.dataset.ceDailyLimitOriginalTitle || "");
+  } else {
+    element.removeAttribute("title");
+  }
+  delete element.dataset.ceDailyLimitOriginalAriaDisabled;
+  delete element.dataset.ceDailyLimitHadAriaDisabled;
+  delete element.dataset.ceDailyLimitOriginalTitle;
+  delete element.dataset.ceDailyLimitHadTitle;
+  delete element.dataset.ceDailyLimitBlocked;
+}
+
+// At the limit, start elements stay clickable (so the capture-phase click handler can show a toast)
+// but are marked aria-disabled and styled as disabled.
 function applyDailyGameLimit() {
   if (!dailyGameState) return;
-  const reached = isDailyLimitReached();
-  const buttons = new Set(document.querySelectorAll(DAILY_GAME_BUTTON_SELECTOR));
-  for (const button of buttons) {
-    if (reached) {
-      if (button.dataset.ceDailyLimitOriginalDisabled === undefined) {
-        button.dataset.ceDailyLimitOriginalDisabled = String(button.disabled);
-      }
-      button.disabled = true;
-      if (button.dataset.ceDailyLimitOriginalTitle === undefined) {
-        button.dataset.ceDailyLimitOriginalTitle = button.title;
-      }
-      button.title = "Daily game limit reached. You can play again tomorrow.";
-    } else {
-      if (button.dataset.ceDailyLimitOriginalDisabled !== undefined) {
-        button.disabled = button.dataset.ceDailyLimitOriginalDisabled === "true";
-        delete button.dataset.ceDailyLimitOriginalDisabled;
-      }
-      if (button.dataset.ceDailyLimitOriginalTitle !== undefined) {
-        button.title = button.dataset.ceDailyLimitOriginalTitle;
-        delete button.dataset.ceDailyLimitOriginalTitle;
-      }
-    }
+  const blocked = new Set(isDailyLimitReached() ? gameStartElements() : []);
+  for (const element of document.querySelectorAll("[data-ce-daily-limit-blocked]")) {
+    if (!blocked.has(element)) unblockGameStartElement(element);
   }
-
-  for (const link of document.querySelectorAll(DAILY_GAME_LINK_SELECTOR)) {
-    if (reached) {
-      if (link.dataset.ceDailyLimitOriginalAriaDisabled === undefined) {
-        link.dataset.ceDailyLimitOriginalAriaDisabled = link.getAttribute("aria-disabled") || "";
-      }
-      link.classList.add("ce-daily-limit-hidden");
-      link.setAttribute("aria-disabled", "true");
-    } else {
-      link.classList.remove("ce-daily-limit-hidden");
-      if (link.dataset.ceDailyLimitOriginalAriaDisabled !== undefined) {
-        if (link.dataset.ceDailyLimitOriginalAriaDisabled) {
-          link.setAttribute("aria-disabled", link.dataset.ceDailyLimitOriginalAriaDisabled);
-        } else {
-          link.removeAttribute("aria-disabled");
-        }
-        delete link.dataset.ceDailyLimitOriginalAriaDisabled;
-      }
-    }
-  }
+  blocked.forEach(blockGameStartElement);
 }
 
 function notifyDailyLimit(message) {
@@ -264,22 +307,27 @@ function notifyDailyLimit(message) {
 }
 
 function blockDailyGameStart(event) {
-  if (!(event.target instanceof Element)) return;
-  const startElement = event.target.closest(DAILY_GAME_START_SELECTOR);
+  const startElement = findGameStartElement(event.target);
   if (!startElement) return;
+
+  // A double click on the same element starts only one game.
+  const now = Date.now();
+  const lastClick = lastGameStartClicks.get(startElement);
+  if (lastClick !== undefined && now - lastClick < DAILY_GAME_REPEAT_CLICK_MS) return;
 
   if (isDailyLimitReached()) {
     event.preventDefault();
     event.stopImmediatePropagation();
     applyDailyGameLimit();
-    notifyDailyLimit("Daily game limit reached. You can play again tomorrow.");
+    notifyDailyLimit(DAILY_LIMIT_MESSAGE);
     return;
   }
 
+  lastGameStartClicks.set(startElement, now);
   countDailyGameStart();
 }
-
 function countDailyGameStart() {
+  const countedLocally = Boolean(dailyGameState);
   if (dailyGameState) {
     const today = localDateKey();
     if (dailyGameState.date !== today) dailyGameState = { ...dailyGameState, date: today, gamesToday: 0 };
@@ -293,7 +341,7 @@ function countDailyGameStart() {
   }
 
   dailyGameWriteQueue = dailyGameWriteQueue
-    .then(recordDailyGameStart)
+    .then(() => recordDailyGameStart(countedLocally))
     .catch((error) => console.error("ChessEnhancer: Could not count game.", error))
     .finally(() => {
       loadDailyGameState()
@@ -328,7 +376,7 @@ function addStyles() {
     .ce-zen-no-flair [class*="flair" i]:not(.${ADDED_FLAIR_CLASS}), .ce-zen-no-flair [data-test-element*="flair" i], .ce-zen-no-flair .${ADDED_FLAIR_CLASS} { display: none !important; }
     .ce-zen-no-captured .captured-pieces { visibility: hidden !important; }
     .${ZEN_CLOCK_CLASS} .clock-component { visibility: hidden !important; }
-    .ce-daily-limit-hidden { display: none !important; }
+    .${DAILY_LIMIT_BLOCKED_CLASS} { opacity: .45 !important; filter: grayscale(1) !important; cursor: not-allowed !important; }
     .${TIER_ROOT_CLASS} .game-over-stat-card-rating .game-over-stat-card-delta,
     .${TIER_ROOT_CLASS} .new-rating-component, .${TIER_ROOT_CLASS} .rating-change-right,
     .${TIER_ROOT_CLASS} .live-game-start-component, .${TIER_ROOT_CLASS} .live-game-over-component,
@@ -428,18 +476,6 @@ function getOriginalUsername(element) {
     delete element.dataset.ceDisplayedName;
   }
   return element.dataset.ceOriginalName || "";
-}
-
-function getVisiblePlayers() {
-  if (!isPlayerCustomizationPage()) return [];
-  return playerRows()
-    .map((row) => {
-      const usernameElement = getRowUsernameElement(row);
-      return usernameElement ? getOriginalUsername(usernameElement) : "";
-    })
-    .filter(Boolean)
-    .filter((username, index, usernames) => usernames.indexOf(username) === index)
-    .slice(0, 2);
 }
 
 function getOriginalRating(element) {
@@ -569,9 +605,20 @@ function updateCountryFlag(usernameElement, settingsForPlayer) {
       } else {
         flag.removeAttribute("v-tooltip");
       }
+      if (flag.dataset.ceOriginalTooltipId !== undefined) {
+        flag.setAttribute("data-tooltip-id", flag.dataset.ceOriginalTooltipId);
+      }
+      if (flag.dataset.ceHadFlagTitle === "true") {
+        flag.setAttribute("title", flag.dataset.ceOriginalFlagTitle || "");
+      } else {
+        flag.removeAttribute("title");
+      }
       delete flag.dataset.ceOriginalClass;
       delete flag.dataset.ceHadTooltip;
       delete flag.dataset.ceOriginalTooltip;
+      delete flag.dataset.ceOriginalTooltipId;
+      delete flag.dataset.ceHadFlagTitle;
+      delete flag.dataset.ceOriginalFlagTitle;
     }
     return;
   }
@@ -586,6 +633,11 @@ function updateCountryFlag(usernameElement, settingsForPlayer) {
     flag.dataset.ceOriginalClass = flag.className;
     flag.dataset.ceHadTooltip = String(flag.hasAttribute("v-tooltip"));
     flag.dataset.ceOriginalTooltip = flag.getAttribute("v-tooltip") || "";
+    if (flag.hasAttribute("data-tooltip-id")) {
+      flag.dataset.ceOriginalTooltipId = flag.getAttribute("data-tooltip-id");
+    }
+    flag.dataset.ceHadFlagTitle = String(flag.hasAttribute("title"));
+    flag.dataset.ceOriginalFlagTitle = flag.getAttribute("title") || "";
   }
 
   const countryClass = `country-${country}`;
@@ -596,44 +648,70 @@ function updateCountryFlag(usernameElement, settingsForPlayer) {
   }
   const countryName = REGION_NAMES.of(country.toUpperCase()) || country.toUpperCase();
   if (flag.getAttribute("v-tooltip") !== countryName) flag.setAttribute("v-tooltip", countryName);
+  // The native Chess.com tooltip would reveal the original country, so use a plain title instead.
+  if (flag.hasAttribute("data-tooltip-id")) flag.removeAttribute("data-tooltip-id");
+  if (flag.getAttribute("title") !== countryName) flag.setAttribute("title", countryName);
 }
 
-function updateRating(row, usernameElement, settingsForPlayer) {
-  const hasCustomRating = settingsForPlayer.rating !== ""
-    && settingsForPlayer.rating !== undefined
-    && settingsForPlayer.rating !== null;
+function hasRatingValue(value) {
+  return value !== "" && value !== undefined && value !== null;
+}
+
+// Computes the final rating text for a player row in one pass: custom rating, ZEN "?" mask, or rank.
+// The ZEN mask wins over a custom rating; ranks are not shown for custom ratings.
+function updateRowRating(row, usernameElement, customRating, mask) {
+  const hasCustomRating = hasRatingValue(customRating);
   let rating = row.querySelector(RATING_SELECTOR);
 
+  if (rating?.dataset.chessEnhancer === "rating" && !hasCustomRating) {
+    rating.remove();
+    rating = row.querySelector(RATING_SELECTOR);
+  }
   if (!rating && hasCustomRating) {
     rating = document.createElement("div");
     rating.className = "cc-text-medium cc-user-rating-white ce-player-rating";
     rating.dataset.chessEnhancer = "rating";
     usernameElement.insertAdjacentElement("afterend", rating);
   }
-
   if (!rating) return;
 
+  const timeControl = timeControlForRating(rating);
+  if (hasCustomRating && rating.dataset.ceCustomRating !== String(customRating)) {
+    rating.dataset.ceCustomRating = String(customRating);
+  }
   if (rating.dataset.chessEnhancer === "rating") {
-    if (!hasCustomRating) {
-      rating.remove();
-    } else {
-      const desiredRating = `(${settingsForPlayer.rating})`;
-      if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
-    }
+    setRatingMask(rating, mask === "zen" ? "zen" : "", timeControl);
     return;
   }
 
-  const originalRating = getOriginalRating(rating);
-  const desiredRating = hasCustomRating
-    ? /\d[\d,]*/.test(originalRating)
-      ? originalRating.replace(/\d[\d,]*/, String(settingsForPlayer.rating))
-      : `(${settingsForPlayer.rating})`
-    : originalRating;
+  if (!hasCustomRating) {
+    if (rating.dataset.ceCustomRating !== undefined) {
+      delete rating.dataset.ceCustomRating;
+      if (!mask) {
+        const originalRating = getOriginalRating(rating);
+        if (rating.textContent !== originalRating) rating.textContent = originalRating;
+        rating.dataset.ceDisplayedRating = originalRating;
+      }
+    }
+    setRatingMask(rating, mask, timeControl);
+    return;
+  }
 
+  if (mask === "zen") {
+    setRatingMask(rating, "zen", timeControl);
+    return;
+  }
+
+  restoreOverviewRankTooltip(rating);
+  const originalRating = getOriginalRating(rating);
+  const desiredRating = /\d[\d,]*/.test(originalRating)
+    ? originalRating.replace(/\d[\d,]*/, String(customRating))
+    : `(${customRating})`;
   if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
   rating.dataset.ceDisplayedRating = desiredRating;
+  delete rating.dataset.ceRatingMask;
+  delete rating.dataset.ceRankIcon;
 }
-
 // Time control for the page or game window: "bullet", "blitz", "rapid", or "daily".
 function getTimeControl() {
   const statsMatch = location.pathname.match(/\/stats\/(?:live\/)?(bullet|blitz|rapid|daily)\b/i);
@@ -642,24 +720,26 @@ function getTimeControl() {
   if (leaderboardMatch) return leaderboardMatch[1].toLowerCase() === "live" ? "blitz" : leaderboardMatch[1].toLowerCase();
   if (/\/daily\b/i.test(location.pathname)) return "daily";
   const icon = document.querySelector(TIME_CONTROL_ICON_SELECTOR);
-  if (!icon) return "blitz";
-  for (const name of ["bullet", "blitz", "rapid"]) {
-    if (icon.classList.contains(name)) return name;
+  // Missing or unrecognized icons fall back to Blitz so board and game-over lookups agree.
+  for (const name of ["bullet", "blitz", "rapid", "daily"]) {
+    if (icon?.classList.contains(name)) return name;
   }
-  return "daily";
+  return "blitz";
 }
 
 // Parse a time control from labels such as "1 min", "3 | 2", "10 min", "7 days", or "Blitz".
+// Chess.com estimates the duration as base minutes + 40 moves * increment.
 function timeControlFromLabel(label) {
   const text = (label || "").trim().toLowerCase();
   if (!text) return "";
   if (/day|daily/.test(text)) return "daily";
   if (text === "live") return "blitz";
   if (/^(bullet|blitz|rapid|classical)$/.test(text)) return text;
-  const minutes = parseFloat(text);
-  if (Number.isNaN(minutes)) return "";
-  const unit = /sec/.test(text) ? 1 / 60 : 1;
-  const total = minutes * unit;
+  const match = text.match(/^(\d+(?:\.\d+)?)\s*([a-z]*)\s*(?:[|+]\s*(\d+(?:\.\d+)?))?/);
+  if (!match) return "";
+  const base = Number(match[1]) * (/^s/.test(match[2]) ? 1 / 60 : 1);
+  const increment = match[3] ? Number(match[3]) : 0;
+  const total = base + (40 * increment) / 60;
   if (total < 3) return "bullet";
   return total < 10 ? "blitz" : "rapid";
 }
@@ -711,39 +791,51 @@ function recordRankChange(kind, previous, current, timeControl, rating) {
 }
 
 function trackRankUp(rows, zen) {
+  if (!settings.tier?.enabled) {
+    // Tiers off: no animations or history, and drop baselines so re-enabling starts fresh.
+    rankProgress.clear();
+    currentRankPlayer = undefined;
+    return;
+  }
+  const accountUsername = normalizeUsername(getCurrentAccountUsername());
+  if (!accountUsername) return;
+
   const ownRow = rows.find((row) => row.closest(".board-layout-bottom"));
   const usernameElement = ownRow ? getRowUsernameElement(ownRow) : null;
   const ownUsername = normalizeUsername(usernameElement ? getOriginalUsername(usernameElement) : "");
-  const boardRating = ownRow?.querySelector(RATING_SELECTOR) || null;
-  const boardTimeControl = boardRating
-    ? timeControlForRating(boardRating)
-    : currentRankPlayer?.timeControl || getTimeControl();
-  if (ownUsername && boardRating && boardRating.dataset.chessEnhancer !== "rating") {
-    currentRankPlayer = { username: ownUsername, timeControl: boardTimeControl };
-  }
+  const boardRating = ownUsername === accountUsername ? ownRow.querySelector(RATING_SELECTOR) : null;
 
   const gameOverRatingCandidate = document.querySelector(GAME_OVER_RATING_SELECTOR);
   const gameOverModal = gameOverRatingCandidate?.closest(GAME_OVER_MODAL_SELECTOR) || null;
   const gameOverRating = gameOverModal ? gameOverRatingCandidate : null;
-  const username = ownUsername || (gameOverRating ? currentRankPlayer?.username : "");
-  if (!username) return;
 
-  const timeControl = gameOverRating
-    ? timeControlForRating(gameOverRating, currentRankPlayer?.timeControl || boardTimeControl)
-    : boardTimeControl;
-  const rating = gameOverRating || boardRating;
+  if (!gameOverRating) {
+    // Without a game-over modal, the board rating is the baseline for the next result.
+    if (!boardRating || boardRating.dataset.chessEnhancer === "rating") return;
+    const boardTimeControl = timeControlForRating(boardRating);
+    currentRankPlayer = { username: accountUsername, timeControl: boardTimeControl };
+    const boardRatingNumber = readRatingNumber(boardRating);
+    if (!boardRatingNumber) return;
+    const key = `${accountUsername}:${boardTimeControl}`;
+    const stored = rankProgress.get(key);
+    if (stored?.rating !== boardRatingNumber) {
+      rankProgress.set(key, { rating: boardRatingNumber, ...rankInfo(boardRatingNumber, boardTimeControl) });
+    }
+    return;
+  }
+
+  // Compare against the board entry recorded for this game instead of re-deriving the time control.
+  if (!currentRankPlayer || currentRankPlayer.username !== accountUsername) return;
+  const username = accountUsername;
+  const timeControl = currentRankPlayer.timeControl;
+  const rating = gameOverRating;
   const key = `${username}:${timeControl}`;
-  if (!rating || rating.dataset.chessEnhancer === "rating") return;
 
   const ratingNumber = readRatingNumber(rating);
   if (!ratingNumber) return;
 
   const current = rankInfo(ratingNumber, timeControl);
   const previous = rankProgress.get(key);
-  if (!gameOverRating) {
-    if (!previous) rankProgress.set(key, { rating: ratingNumber, ...current });
-    return;
-  }
   if (!previous) {
     rankProgress.set(key, { rating: ratingNumber, ...current });
     return;
@@ -948,32 +1040,25 @@ function updateOverviewChangeFontSize(rating, enabled) {
 }
 
 // mask: "zen" replaces the rating with "?", "tier" with the rank (or Elo if the profile label does not fit), and "" restores the original.
-function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
+function setRatingMask(rating, mask, timeControl) {
   if (!rating) return;
   const isOverviewRating = rating.matches(OVERVIEW_RATING_SELECTOR);
   if (mask !== "tier" || !isOverviewRating || rating.dataset.chessEnhancer === "rating") {
     restoreOverviewRankTooltip(rating);
   }
   if (rating.dataset.chessEnhancer === "rating") {
+    // Injected custom rating: "?" under ZEN, otherwise the stored custom value.
     delete rating.dataset.ceRankIcon;
-    if (mask === "zen") {
-      const currentRating = rating.textContent;
-      const desiredRating = /\d[\d,.]*/.test(currentRating)
-        ? currentRating.replace(/\d[\d,.]*/, "?")
-        : "(?)";
-      if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
-      rating.dataset.ceRatingMask = mask;
-    } else {
-      delete rating.dataset.ceRatingMask;
-    }
+    const customRating = rating.dataset.ceCustomRating;
+    const desiredRating = mask === "zen"
+      ? "(?)"
+      : customRating !== undefined ? `(${customRating})` : rating.textContent;
+    if (rating.textContent !== desiredRating) rating.textContent = desiredRating;
+    if (mask === "zen") rating.dataset.ceRatingMask = mask;
+    else delete rating.dataset.ceRatingMask;
     return;
   }
   if (!mask && !rating.dataset.ceRatingMask) return;
-  if (!mask && preserveDisplayed) {
-    delete rating.dataset.ceRatingMask;
-    delete rating.dataset.ceRankIcon;
-    return;
-  }
 
   const originalRating = getOriginalRating(rating);
   let desiredRating = originalRating;
@@ -994,7 +1079,7 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
           rankIcon = tier;
         }
       } else {
-        const tierLabel = tier === TIER_TOP_LABEL ? `${tier} · ${ratingText}` : tier;
+        const tierLabel = tier === TIER_TOP_LABEL ? `${tier} \u00B7 ${ratingText}` : tier;
         desiredRating = originalRating.replace(/\d[\d,.]*/, tierLabel);
         rankIcon = tier;
       }
@@ -1012,11 +1097,6 @@ function setRatingMask(rating, mask, timeControl, preserveDisplayed = false) {
   }
   if (mask) rating.dataset.ceRatingMask = mask;
   else delete rating.dataset.ceRatingMask;
-}
-
-function updateRatingMask(row, mask, preserveDisplayed = false) {
-  const rating = row.querySelector(RATING_SELECTOR);
-  setRatingMask(rating, mask, timeControlForRating(rating), preserveDisplayed);
 }
 
 function updateGameOverRankCard(rating, enabled) {
@@ -1161,7 +1241,8 @@ function updateFlair(row, usernameElement, settingsForPlayer) {
 
   for (const src of selectedFlairs) {
     if (visibleSources.has(src)) continue;
-    const catalogItem = settings.flairCatalog?.find((item) => item.src === src);
+    const catalogItem = (Array.isArray(settings.flairCatalog) ? settings.flairCatalog : [])
+      .find((item) => item?.src === src);
     if (!catalogItem) continue;
     const image = document.createElement("img");
     image.className = `${ADDED_FLAIR_CLASS} flair-rpc-component flair-rpc-large`;
@@ -1268,19 +1349,18 @@ function applyRow(row, rows, zen, tierEnabled) {
   if (!originalName) return;
 
   const customPlayer = findCustomPlayer(originalName);
-  if (customPlayer) updateRating(row, usernameElement, customPlayer);
 
   let zenName = "";
   if (zenAppliesTo(zen.name, isOwn)) {
     zenName = (isOwn ? zen.nameOwn : zen.nameOpponent)?.trim() || (isOwn ? DEFAULT_OWN_NAME : DEFAULT_OPPONENT_NAME);
   }
   const hideRating = zenAppliesTo(zen.rating, isOwn);
-  const hasCustomRating = customPlayer && customPlayer.rating !== "" && customPlayer.rating != null;
+  const customRating = customPlayer && hasRatingValue(customPlayer.rating) ? customPlayer.rating : null;
   let ratingMask = "";
   if (hideRating) ratingMask = "zen";
-  else if (tierEnabled && !hasCustomRating) ratingMask = "tier";
+  else if (tierEnabled && customRating === null) ratingMask = "tier";
 
-  updateRatingMask(row, ratingMask, Boolean(customPlayer));
+  updateRowRating(row, usernameElement, customRating, ratingMask);
   if (customPlayer || zenName || usernameElement.dataset.ceDisplayedName !== undefined) {
     updateName(usernameElement, customPlayer || {}, zenName);
   }
@@ -1363,32 +1443,42 @@ function runScheduledApply() {
   const dirtyRows = [...pendingDirtyRows];
   const full = pendingFullApply || !dirtyRows.length;
   pendingFullApply = false;
+  pendingUrgentApply = false;
   pendingDirtyRows.clear();
   if (full) applySettings();
   else applyDirtyRows(dirtyRows);
 }
 
-// Without an argument everything is re-applied; with a row only that row (unless a full pass is also pending).
-function scheduleApply(dirtyRow) {
+// Without a row everything is re-applied; with a row only that row (unless a full pass is also pending).
+// Urgent passes (ZEN, so hidden values do not flash) use a short delay and skip requestIdleCallback,
+// but are still coalesced and wait while the tab is hidden.
+function scheduleApply(dirtyRow, urgent = false) {
   if (dirtyRow) pendingDirtyRows.add(dirtyRow);
   else pendingFullApply = true;
+  if (urgent && pendingUrgentApply && applyTimer !== undefined) return;
+  if (urgent) pendingUrgentApply = true;
   clearTimeout(applyTimer);
   applyTimer = setTimeout(() => {
     applyTimer = undefined;
     // Hidden tabs wait until they are visible again.
     if (document.hidden) return;
-    if (typeof requestIdleCallback === "function") {
-      if (applyIdleHandle === undefined) applyIdleHandle = requestIdleCallback(runScheduledApply, { timeout: 400 });
-    } else {
+    if (pendingUrgentApply || typeof requestIdleCallback !== "function") {
+      if (applyIdleHandle !== undefined) {
+        cancelIdleCallback(applyIdleHandle);
+        applyIdleHandle = undefined;
+      }
       runScheduledApply();
+    } else if (applyIdleHandle === undefined) {
+      applyIdleHandle = requestIdleCallback(runScheduledApply, { timeout: 400 });
     }
-  }, 100);
+  }, pendingUrgentApply ? ZEN_APPLY_DELAY_MS : APPLY_DELAY_MS);
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && (pendingFullApply || pendingDirtyRows.size)) scheduleApply(pendingFullApply ? undefined : [...pendingDirtyRows][0]);
+  if (!document.hidden && (pendingFullApply || pendingDirtyRows.size)) {
+    scheduleApply(pendingFullApply ? undefined : [...pendingDirtyRows][0], pendingUrgentApply);
+  }
 });
-
 function rowFlairs(row) {
   const uniqueFlairs = new Map();
   const selector = [
@@ -1438,29 +1528,34 @@ function scheduleFlairCatalogCapture() {
   clearTimeout(flairCatalogTimer);
   flairCatalogTimer = setTimeout(() => {
     const catalog = new Map();
-    const addCatalogItem = (src, label) => {
-      if (!/^https:\/\/([a-z0-9-]+\.)*(chess\.com|chesscomfiles\.com)\//i.test(src)) return;
-      catalog.set(src, { src, label: (label || "Chess.com-Flair").slice(0, 80) });
+    const flairSource = (element) => {
+      if (element.classList.contains(BRILLIANT_FLAIR_CLASS) || element.classList.contains(ADDED_FLAIR_CLASS)) return "";
+      const src = element instanceof HTMLImageElement
+        ? element.currentSrc || element.src
+        : getComputedStyle(element).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/i)?.[1];
+      return src && FLAIR_URL_PATTERN.test(src) ? src : "";
     };
-    for (const image of document.querySelectorAll("img[src]")) {
-      if (image.classList.contains(BRILLIANT_FLAIR_CLASS)) continue;
-      const src = image.currentSrc || image.src;
-      const context = image.closest('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]');
-      if (!/\/chess-flair\//i.test(src) && !context) continue;
-      const label = image.alt?.trim()
-        || image.title?.trim()
-        || context?.getAttribute("aria-label")?.trim()
-        || context?.textContent?.trim()
-        || "Chess.com flair";
-      addCatalogItem(src, label);
-    }
-    for (const element of document.querySelectorAll('[class*="flair" i], [class*="badge" i], [data-cy*="flair" i], [data-test-element*="flair" i]')) {
-      if (element.classList.contains(BRILLIANT_FLAIR_CLASS)) continue;
-      const background = getComputedStyle(element).backgroundImage;
-      const src = background.match(/^url\(["']?(.*?)["']?\)$/i)?.[1];
-      if (src) addCatalogItem(src, element.getAttribute("aria-label") || element.textContent.trim());
-    }
-    if (!catalog.size) return;
+    const flairSources = (container) => [container, ...container.querySelectorAll("*")]
+      .map((element) => ({ element, src: flairSource(element) }))
+      .filter((item) => item.src);
+    // Only the flair picker counts: a flair container (not a user block) with several selectable flair options.
+    const pickers = [...document.querySelectorAll(FLAIR_PICKER_CANDIDATE_SELECTOR)].filter((container) => {
+      if (container.closest(".cc-user-block-component, nav")) return false;
+      if (container.querySelectorAll(FLAIR_PICKER_OPTION_SELECTOR).length < 2) return false;
+      return new Set(flairSources(container).map((item) => item.src)).size >= 2;
+    });
+    for (const picker of pickers) {
+      if (pickers.some((other) => other !== picker && other.contains(picker))) continue;
+      for (const { element, src } of flairSources(picker)) {
+        const option = element.closest(FLAIR_PICKER_OPTION_SELECTOR);
+        const label = element.getAttribute("alt")?.trim()
+          || element.getAttribute("title")?.trim()
+          || element.getAttribute("aria-label")?.trim()
+          || (option && picker.contains(option) ? option.getAttribute("aria-label")?.trim() || option.textContent.trim() : "")
+          || "Chess.com flair";
+        catalog.set(src, { src, label: label.slice(0, 80) });
+      }
+    }    if (!catalog.size) return;
 
     chrome.storage.local.get(FLAIR_CATALOG_KEY).then((saved) => {
       const merged = new Map((Array.isArray(saved[FLAIR_CATALOG_KEY]) ? saved[FLAIR_CATALOG_KEY] : [])
@@ -1480,6 +1575,7 @@ function loadSettings() {
     .then((savedSettings) => {
       // ZEN defaults to off when unset so the menu and page use the same default.
       settings = { ...settings, zen: { enabled: false }, tier: {}, flairCatalog: [], ...savedSettings };
+      if (!Array.isArray(settings.flairCatalog)) settings.flairCatalog = [];
     });
 }
 
@@ -1528,39 +1624,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     settingsChanged = true;
 
     const next = changes[key].newValue;
-    settings[key] = key === BRILLIANT_FLAIR_KEY ? next === true : next || {};
+    if (key === BRILLIANT_FLAIR_KEY) settings[key] = next === true;
+    else if (key === FLAIR_CATALOG_KEY) settings[key] = Array.isArray(next) ? next : [];
+    else settings[key] = next || {};
   }
 
   if (settingsChanged) scheduleApply();
-});
-
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === "GET_PAGE_DATA") {
-    const startedAt = Date.now();
-    const respondWhenReady = () => {
-      const players = getPageData();
-      if (players.length || Date.now() - startedAt >= 3000) {
-        sendResponse({ players });
-        return;
-      }
-      setTimeout(respondWhenReady, 150);
-    };
-    respondWhenReady();
-    return true;
-  } else if (message.type === "GET_VISIBLE_PLAYERS") {
-    sendResponse({ players: getVisiblePlayers() });
-  } else if (message.type === "APPLY_SETTINGS") {
-    loadSettings()
-      .then(() => {
-        applySettings();
-        sendResponse({ applied: true });
-      })
-      .catch((error) => {
-        console.error("ChessEnhancer: Could not apply changes.", error);
-        sendResponse({ applied: false });
-      });
-    return true;
-  }
 });
 
 const RELEVANT_SELECTOR = [
@@ -1583,44 +1652,28 @@ function nodeAffectsPage(node) {
 function handleDomChanges(records) {
   clearPlayerSettingsOutsideGame();
   scheduleFlairCatalogCapture();
+  const urgent = Boolean(settings.zen?.enabled);
   const dirtyRows = new Set();
-  let immediateApply = false;
   for (const record of records) {
     const targetEl = record.target instanceof Element ? record.target : record.target.parentElement;
     const hit = classifyMutationTarget(targetEl);
     if (hit === "full") {
-      if (settings.zen?.enabled) {
-        applySettings();
-        return;
-      }
-      scheduleApply();
+      scheduleApply(undefined, urgent);
       return;
     }
-    if (hit) {
-      dirtyRows.add(hit);
-      if (settings.zen?.enabled) immediateApply = true;
-    }
+    if (hit) dirtyRows.add(hit);
     if (record.type !== "childList") continue;
     for (const list of [record.addedNodes, record.removedNodes]) {
       for (const node of list) {
         if (nodeAffectsPage(node)) {
-          if (settings.zen?.enabled) {
-            applySettings();
-            return;
-          }
-          scheduleApply();
+          scheduleApply(undefined, urgent);
           return;
         }
       }
     }
   }
-  if (immediateApply && dirtyRows.size) {
-    applyDirtyRows([...dirtyRows]);
-    return;
-  }
-  for (const row of dirtyRows) scheduleApply(row);
+  for (const row of dirtyRows) scheduleApply(row, urgent);
 }
-
 // One shared MutationObserver for all scripts in this isolated world; subscribers get the raw records.
 const domSubscribers = new Set();
 domObserver = new MutationObserver((records) => {
@@ -1639,6 +1692,7 @@ document.addEventListener("click", blockDailyGameStart, true);
 // Small API for menu.js and extras.js (same isolated world).
 // isGameStartElement/countGameStart: Session mode starts games without a real click,
 // so the game limit can count them without double-counting recognized click starts.
+// isDailyLimitReached: Session mode checks it before starting another game.
 // onDomChange: subscribe to the shared MutationObserver (returns an unsubscribe function).
 window.__chessEnhancerApi = {
   onDomChange: (callback) => {
@@ -1659,7 +1713,8 @@ window.__chessEnhancerApi = {
     scheduleApply();
     return true;
   },
-  isGameStartElement: (element) => element instanceof Element && element.matches(DAILY_GAME_START_SELECTOR),
+  isGameStartElement: (element) => Boolean(findGameStartElement(element)),
+  isDailyLimitReached: () => isDailyLimitReached(),
   countGameStart: countDailyGameStart
 };
 })();

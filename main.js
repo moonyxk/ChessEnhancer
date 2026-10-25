@@ -33,9 +33,11 @@
   const SOUND_PACKS = new Set(["standard", "futuristic", "lisp", "nes", "piano", "robot", "sfx", "woodland"]);
   const TRANSPARENT_COLOR = "rgba(0, 0, 0, 0)";
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const BOARD_SELECTOR = "wc-chess-board, .board";
+  const CE_HIDDEN_ATTR = "data-ce-hidden";
   const appliedColors = new WeakMap();
   const originalHighlightOptions = new WeakMap();
-  const wrappedGames = new WeakSet();
+  const syncedGames = new WeakSet();
   const observedBoards = new WeakMap();
   const arrowOrderByBoard = new WeakMap();
   const lichessRenderState = new WeakMap();
@@ -120,15 +122,14 @@
     const cacheKey = `${pack}/${file}`;
     if (!soundRawCache.has(cacheKey)) {
       const url = `${extUrl}assets/sounds/${pack}/${file}.mp3`;
-      soundRawCache.set(
-        cacheKey,
-        fetch(url)
-          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
-          .catch(() => {
-            soundRawCache.delete(cacheKey);
-            return null;
-          })
-      );
+      const pending = fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .catch(() => null)
+        .then((buf) => {
+          if (!buf && soundRawCache.get(cacheKey) === pending) soundRawCache.delete(cacheKey);
+          return buf;
+        });
+      soundRawCache.set(cacheKey, pending);
     }
     return soundRawCache.get(cacheKey);
   }
@@ -139,15 +140,15 @@
     if (!soundBufferCache.has(cacheKey)) {
       const ctx = getAudioContext();
       if (!ctx) return Promise.resolve(null);
-      soundBufferCache.set(
-        cacheKey,
-        fetchSoundBytes(pack, file)
-          .then((buf) => (buf ? ctx.decodeAudioData(buf.slice(0)) : null))
-          .catch(() => {
-            soundBufferCache.delete(cacheKey);
-            return null;
-          })
-      );
+      const pending = fetchSoundBytes(pack, file)
+        .then((buf) => (buf ? ctx.decodeAudioData(buf.slice(0)) : null))
+        .catch(() => null)
+        .then((decoded) => {
+          // Never keep a failed load cached, so a later play can retry.
+          if (!decoded && soundBufferCache.get(cacheKey) === pending) soundBufferCache.delete(cacheKey);
+          return decoded;
+        });
+      soundBufferCache.set(cacheKey, pending);
     }
     return soundBufferCache.get(cacheKey);
   }
@@ -174,19 +175,29 @@
 
   function preloadSoundPack(pack) {
     if (!SOUND_PACKS.has(pack)) return;
-    for (const file of ["Move", "Capture", "Check", "GenericNotify", "LowTime", "Error", "Confirmation", "Victory", "Defeat", "Draw"]) {
+    const files = ["Move", "Capture", "Check", "GenericNotify", "LowTime", "Error", "Confirmation", "Victory", "Defeat", "Draw"];
+    for (const file of files) {
       fetchSoundBytes(pack, file);
     }
   }
 
+  // Replacement playback is only possible with a configured pack, the extension URL, and an audio context.
+  function canPlayReplacementSounds(soundPack) {
+    if (!soundPack || !SOUND_PACKS.has(soundPack)) return false;
+    if (!getCustomMarkingColors().extUrl) return false;
+    return Boolean(getAudioContext());
+  }
+
   function playLichessForChesscomCode(code, game) {
     const { soundPack } = getCustomMarkingColors();
-    if (!soundPack) return false;
+    if (!canPlayReplacementSounds(soundPack)) return false;
     switch (code) {
       case "move-self":
       case "move-opponent":
-      case "castle":
       case "promote":
+        playLichessFile(soundPack, "Move");
+        return true;
+      case "castle":
         playLichessFile(soundPack, "Move");
         return true;
       case "capture":
@@ -233,21 +244,6 @@
       default:
         playLichessFile(soundPack, "GenericNotify");
         return true;
-    }
-  }
-
-  function syncHowlerMute() {
-    const { soundPack } = getCustomMarkingColors();
-    const howler = window.Howler;
-    if (!howler || typeof howler.mute !== "function") return;
-    if (soundPack) {
-      if (!howler.__ceMutedByEnhancer) {
-        howler.__ceMutedByEnhancer = true;
-        howler.mute(true);
-      }
-    } else if (howler.__ceMutedByEnhancer) {
-      howler.__ceMutedByEnhancer = false;
-      howler.mute(false);
     }
   }
 
@@ -531,18 +527,21 @@
 
     if (snapMode === "legal") {
       const legalTargets = getPieceTargetsForSquare(board?.game, orig);
-      let bestSq = orig;
-      let bestDist = Infinity;
-      for (const sq of legalTargets) {
-        const pt = squareCenterClientPoint(board, sq);
-        if (!pt) continue;
-        const dist = (pt.x - clientX) ** 2 + (pt.y - clientY) ** 2;
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestSq = sq;
+      // Without a piece or any other legal target, fall back to geometric (Lichess-style) snapping.
+      if (legalTargets.size > 1) {
+        let bestSq = orig;
+        let bestDist = Infinity;
+        for (const sq of legalTargets) {
+          const pt = squareCenterClientPoint(board, sq);
+          if (!pt) continue;
+          const dist = (pt.x - clientX) ** 2 + (pt.y - clientY) ** 2;
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestSq = sq;
+          }
         }
+        return bestSq;
       }
-      return bestSq;
     }
 
     let bestSq = orig;
@@ -688,24 +687,18 @@
   }
 
   window.addEventListener("pointerdown", (event) => {
-    getAudioContext();
-    const board = event.target?.closest?.("wc-chess-board, .board");
+    const colors = getCustomMarkingColors();
+    if (colors.soundPack) getAudioContext();
+    const board = event.target?.closest?.(BOARD_SELECTOR);
     if (board?.game) {
-      const opts = board.game.getOptions?.();
-      const { arrowColor, highlightColor, arrowStyle, squareStyle, disableCustomMarkings } = getCustomMarkingColors();
-      const isLichessArrow = arrowStyle === "lichess";
-      const isLichessSquare = squareStyle === "lichess";
-      const targetArrowColor = isLichessArrow ? TRANSPARENT_COLOR : (arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default);
-      const targetHighlightColor = isLichessSquare ? TRANSPARENT_COLOR : (highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
-      const needForce = opts?.arrowColors?.default !== targetArrowColor || (!disableCustomMarkings && opts?.analysisHighlightColors?.default !== targetHighlightColor);
-      applyMarkingColorsToGame(board.game, needForce);
+      applyMarkingColorsToGame(board.game, needsMarkingResync(board.game, colors));
     }
     if (event.button === 0 && liveDrawState) {
       clearLiveMarking();
       return;
     }
     if (event.button !== 2) return;
-    const { liveArrows, snapArrows } = getCustomMarkingColors();
+    const { liveArrows, snapArrows } = colors;
     if (!liveArrows && !snapArrows) return;
     if (!board?.game) return;
     const opts = board.game.getOptions?.();
@@ -814,6 +807,24 @@
     return customColor || LICHESS_BRUSH_COLORS.default;
   }
 
+  const NATIVE_ARROW_HIDE_STYLES = [["opacity", "0"], ["visibility", "hidden"], ["pointer-events", "none"]];
+  const NATIVE_HIGHLIGHT_HIDE_STYLES = [["opacity", "0"], ["visibility", "hidden"], ["background-color", "transparent"], ["display", "none"]];
+
+  function hideNativeEl(el, styles) {
+    for (const [prop, value] of styles) {
+      if (el.style.getPropertyValue(prop) !== value || el.style.getPropertyPriority(prop) !== "important") {
+        el.style.setProperty(prop, value, "important");
+      }
+    }
+    if (!el.hasAttribute(CE_HIDDEN_ATTR)) el.setAttribute(CE_HIDDEN_ATTR, "1");
+  }
+
+  function unhideNativeEl(el, styles) {
+    if (!el.hasAttribute(CE_HIDDEN_ATTR)) return;
+    for (const [prop] of styles) el.style.removeProperty(prop);
+    el.removeAttribute(CE_HIDDEN_ATTR);
+  }
+
   function syncBoardNativeDomMarkings(board) {
     if (!board) return;
     const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, disableCustomMarkings } = getCustomMarkingColors();
@@ -821,17 +832,13 @@
     const isLichessSquare = squareStyle === "lichess";
     const isLichessMoveHi = moveHighlightStyle === "lichess";
 
+    // Only undo inline styles this extension set itself (marked with CE_HIDDEN_ATTR); never strip Chess.com's own.
     for (const nativeArrowEl of board.querySelectorAll?.("svg.arrows, svg.arrows polygon, svg.arrows [data-arrow], .arrow") || []) {
       if (isLichessArrow) {
-        nativeArrowEl.style.setProperty("opacity", "0", "important");
-        nativeArrowEl.style.setProperty("visibility", "hidden", "important");
-        nativeArrowEl.style.setProperty("pointer-events", "none", "important");
+        hideNativeEl(nativeArrowEl, NATIVE_ARROW_HIDE_STYLES);
       } else {
-        nativeArrowEl.style.removeProperty("opacity");
-        nativeArrowEl.style.removeProperty("visibility");
-        nativeArrowEl.style.removeProperty("pointer-events");
-        nativeArrowEl.style.removeProperty("display");
-        if (arrowColor && (nativeArrowEl.matches?.("[data-arrow], polygon, .arrow") || nativeArrowEl.tagName?.toLowerCase() === "polygon")) {
+        unhideNativeEl(nativeArrowEl, NATIVE_ARROW_HIDE_STYLES);
+        if (!disableCustomMarkings && arrowColor && (nativeArrowEl.matches?.("[data-arrow], polygon, .arrow") || nativeArrowEl.tagName?.toLowerCase() === "polygon")) {
           const styleAttr = (nativeArrowEl.getAttribute("style") || "").toLowerCase();
           const fillAttr = (nativeArrowEl.getAttribute("fill") || "").toLowerCase();
           if (
@@ -859,6 +866,7 @@
         const styleAttr = (hiEl.getAttribute("style") || "").toLowerCase();
         const isAnalysisHighlight =
           type === "analysis" ||
+          hiEl.hasAttribute(CE_HIDDEN_ATTR) ||
           styleAttr.includes("235, 97, 80") ||
           styleAttr.includes("235,97,80") ||
           styleAttr.includes("#eb6150") ||
@@ -868,15 +876,9 @@
           (highlightColor && styleAttr.includes(highlightColor));
         if (!isAnalysisHighlight) continue;
         if (isLichessSquare) {
-          hiEl.style.setProperty("opacity", "0", "important");
-          hiEl.style.setProperty("visibility", "hidden", "important");
-          hiEl.style.setProperty("background-color", "transparent", "important");
-          hiEl.style.setProperty("display", "none", "important");
+          hideNativeEl(hiEl, NATIVE_HIGHLIGHT_HIDE_STYLES);
         } else {
-          hiEl.style.removeProperty("display");
-          if (hiEl.style.getPropertyValue("visibility") === "hidden") {
-            hiEl.style.removeProperty("visibility");
-          }
+          unhideNativeEl(hiEl, NATIVE_HIGHLIGHT_HIDE_STYLES);
           if (highlightColor) {
             if (
               styleAttr.includes("235, 97, 80") ||
@@ -888,6 +890,10 @@
             }
           }
         }
+      }
+    } else {
+      for (const hiEl of board.querySelectorAll?.(`.highlight[${CE_HIDDEN_ATTR}]`) || []) {
+        unhideNativeEl(hiEl, NATIVE_HIGHLIGHT_HIDE_STYLES);
       }
     }
 
@@ -901,11 +907,41 @@
     }
   }
 
+  // The board DOM observer only backs features that patch native DOM markings or draw overlays.
+  function boardObserverNeeded(colors) {
+    return Boolean(
+      colors.arrowStyle === "lichess" ||
+      colors.squareStyle === "lichess" ||
+      colors.moveHighlightStyle === "lichess" ||
+      colors.arrowNumbers ||
+      (!colors.disableCustomMarkings && (colors.arrowColor || colors.highlightColor))
+    );
+  }
+
+  function unobserveBoardDom(board) {
+    const entry = observedBoards.get(board);
+    if (!entry) return;
+    entry.obs.disconnect();
+    if (entry.frame) cancelAnimationFrame(entry.frame);
+    observedBoards.delete(board);
+  }
+
   function observeBoardDom(board) {
     if (!board || observedBoards.has(board)) return;
-    let syncing = false;
-    const obs = new MutationObserver((mutations) => {
-      if (syncing) return;
+    const entry = { obs: null, frame: 0 };
+    const run = () => {
+      entry.frame = 0;
+      if (!board.isConnected || !boardObserverNeeded(getCustomMarkingColors())) {
+        unobserveBoardDom(board);
+        return;
+      }
+      renderLichessMarkingsOnBoard(board);
+      renderArrowNumbersOnBoard(board);
+      // Drop the records caused by our own DOM updates.
+      entry.obs.takeRecords();
+    };
+    entry.obs = new MutationObserver((mutations) => {
+      if (entry.frame) return;
       let relevant = false;
       for (const m of mutations) {
         if (m.target?.closest?.("svg.ce-lichess-markings, svg.ce-arrow-numbers, svg.ce-live-marking")) continue;
@@ -913,27 +949,21 @@
         break;
       }
       if (!relevant) return;
-      syncing = true;
-      try {
-        syncBoardNativeDomMarkings(board);
-        renderLichessMarkingsOnBoard(board);
-        renderArrowNumbersOnBoard(board);
-      } finally {
-        syncing = false;
-      }
+      entry.frame = requestAnimationFrame(run);
     });
-    obs.observe(board, {
+    entry.obs.observe(board, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ["class", "style", "fill", "data-type"]
     });
-    observedBoards.set(board, obs);
+    observedBoards.set(board, entry);
   }
 
   function renderLichessMarkingsOnBoard(board) {
     if (!board) return;
-    observeBoardDom(board);
+    if (boardObserverNeeded(getCustomMarkingColors())) observeBoardDom(board);
+    else unobserveBoardDom(board);
     syncBoardNativeDomMarkings(board);
     const game = board.game;
     const { arrowColor, highlightColor, arrowStyle, squareStyle } = getCustomMarkingColors();
@@ -1200,7 +1230,7 @@
   }
 
   function renderAllBoards() {
-    for (const board of document.querySelectorAll("wc-chess-board, .board")) {
+    for (const board of document.querySelectorAll(BOARD_SELECTOR)) {
       if (board.game) {
         renderLichessMarkingsOnBoard(board);
         renderArrowNumbersOnBoard(board);
@@ -1214,9 +1244,9 @@
     if (soundsInstance && typeof soundsInstance.play === "function" && !soundsInstance.__ceWrapped) {
       const origPlay = soundsInstance.play.bind(soundsInstance);
       soundsInstance.__ceWrapped = true;
-      soundsInstance.play = (code) => {
+      soundsInstance.play = (code, ...rest) => {
         if (playLichessForChesscomCode(code, game)) return true;
-        return origPlay(code);
+        return origPlay(code, ...rest);
       };
     }
 
@@ -1226,11 +1256,10 @@
       const patchMarkingItem = (item) => {
         if (!item?.data || typeof item.data !== "object") return item;
         const { arrowStyle, squareStyle, arrowColor, highlightColor, disableCustomMarkings } = getCustomMarkingColors();
-        if (item.type === "arrow") {
+        if (item.type === "arrow" && !disableCustomMarkings) {
           if (arrowStyle === "lichess") {
-            item.data.opacity = 0;
-            item.data.color = TRANSPARENT_COLOR;
-          } else if (arrowColor && (!item.data.keyPressed || item.data.keyPressed === "none" || item.data.keyPressed === "default")) {
+            hideMarkingData(item.data);
+          } else if (arrowColor && isUserArrow(game, item.data) && (!item.data.keyPressed || item.data.keyPressed === "none" || item.data.keyPressed === "default")) {
             item.data.color = hexToRgba(arrowColor, 0.8);
           }
         } else if (item.type === "highlight" && !disableCustomMarkings) {
@@ -1399,8 +1428,66 @@
         };
       }
     }
+  }
 
-    wrappedGames.add(game);
+  // Remember a marking's own color before hiding it for the Lichess overlay, so it can be restored later.
+  function hideMarkingData(data) {
+    if (data.color === TRANSPARENT_COLOR && data.opacity === 0) return;
+    if (!Object.prototype.hasOwnProperty.call(data, "ceOriginalColor")) {
+      data.ceOriginalColor = data.color;
+      data.ceOriginalOpacity = data.opacity;
+    }
+    data.opacity = 0;
+    data.color = TRANSPARENT_COLOR;
+  }
+
+  function normalizeColor(color) {
+    return typeof color === "string" ? color.replace(/\s+/g, "").toLowerCase() : "";
+  }
+
+  // User-drawn arrows carry the modifier key used to draw them; Chess.com's own arrows (best move, hints)
+  // do not. Arrows without keyPressed only count as user arrows when they use a known arrow-palette color.
+  function isUserArrow(game, data) {
+    if (!data || typeof data !== "object" || data.pointerFinger) return false;
+    if (typeof data.keyPressed === "string" && data.keyPressed) return true;
+    const color = normalizeColor(Object.prototype.hasOwnProperty.call(data, "ceOriginalColor") ? data.ceOriginalColor : data.color);
+    if (!color || color === normalizeColor(TRANSPARENT_COLOR)) return false;
+    const palettes = [DEFAULT_ARROW_COLORS, originalHighlightOptions.get(game)?.arrowColors, game?.getOptions?.()?.arrowColors];
+    for (const palette of palettes) {
+      if (!palette || typeof palette !== "object") continue;
+      for (const value of Object.values(palette)) {
+        if (normalizeColor(value) === color) return true;
+      }
+    }
+    const { arrowColor } = getCustomMarkingColors();
+    return Boolean(arrowColor && color === normalizeColor(hexToRgba(arrowColor, 0.8)));
+  }
+
+  function resolveUserArrowColor(game, keyPressed, customArrowColor) {
+    const key = keyPressed && keyPressed !== "none" ? keyPressed : "default";
+    if (key === "default" && customArrowColor) return hexToRgba(customArrowColor, 0.8);
+    const palette = originalHighlightOptions.get(game)?.arrowColors;
+    return palette?.[key] || DEFAULT_ARROW_COLORS[key] || palette?.default || DEFAULT_ARROW_COLORS.default;
+  }
+
+  function getWantedArrowDefault(game, colors) {
+    const originalDefault = originalHighlightOptions.get(game)?.arrowColors?.default;
+    if (colors.disableCustomMarkings) return originalDefault;
+    if (colors.arrowStyle === "lichess") return TRANSPARENT_COLOR;
+    if (colors.arrowColor) return hexToRgba(colors.arrowColor, 0.8);
+    return originalDefault;
+  }
+
+  function needsMarkingResync(game, colors) {
+    if (!game) return false;
+    const prev = appliedColors.get(game);
+    if (!prev || prev.disableCustomMarkings !== colors.disableCustomMarkings) return true;
+    const opts = game.getOptions?.();
+    const wantedArrow = getWantedArrowDefault(game, colors);
+    if (wantedArrow !== undefined && opts?.arrowColors?.default !== wantedArrow) return true;
+    const wantedHighlight = colors.squareStyle === "lichess" ? TRANSPARENT_COLOR : (colors.highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
+    if (!colors.disableCustomMarkings && opts?.analysisHighlightColors?.default !== wantedHighlight) return true;
+    return colors.moveHighlightStyle === "lichess" && opts?.premoveHighlightColor !== LICHESS_MOVE_HIGHLIGHTS.premove.color;
   }
 
   function applyMarkingColorsToGame(game, force = false) {
@@ -1408,7 +1495,6 @@
     wrapGameInstance(game);
     const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, soundPack, disableCustomMarkings } = getCustomMarkingColors();
     if (soundPack) preloadSoundPack(soundPack);
-    syncHowlerMute();
     const prev = appliedColors.get(game);
     if (
       !force &&
@@ -1427,6 +1513,7 @@
     const options = game.getOptions() || {};
     if (!originalHighlightOptions.has(game)) {
       originalHighlightOptions.set(game, {
+        arrowColors: options.arrowColors && { ...options.arrowColors },
         highlightColor: options.highlightColor,
         highlightOpacity: options.highlightOpacity,
         premoveHighlightColor: options.premoveHighlightColor,
@@ -1439,21 +1526,20 @@
     const isLichessArrow = arrowStyle === "lichess";
     const isLichessSquare = squareStyle === "lichess";
     const isLichessMoveHi = moveHighlightStyle === "lichess";
-    const arrowColors = isLichessArrow
-      ? {
-          ...(options.arrowColors || {}),
-          default: TRANSPARENT_COLOR,
-          ctrl: TRANSPARENT_COLOR,
-          shift: TRANSPARENT_COLOR,
-          alt: TRANSPARENT_COLOR
-        }
-      : {
-          ...(options.arrowColors || {}),
-          default: arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default,
-          ctrl: DEFAULT_ARROW_COLORS.ctrl,
-          shift: DEFAULT_ARROW_COLORS.shift,
-          alt: DEFAULT_ARROW_COLORS.alt
-        };
+    // Restore the board's own arrow palette whenever no custom arrow setting applies (e.g. analysis/review).
+    const arrowColors = disableCustomMarkings
+      ? origHi.arrowColors
+      : isLichessArrow
+        ? {
+            ...(origHi.arrowColors || {}),
+            default: TRANSPARENT_COLOR,
+            ctrl: TRANSPARENT_COLOR,
+            shift: TRANSPARENT_COLOR,
+            alt: TRANSPARENT_COLOR
+          }
+        : arrowColor
+          ? { ...(origHi.arrowColors || DEFAULT_ARROW_COLORS), default: hexToRgba(arrowColor, 0.8) }
+          : origHi.arrowColors;
     const analysisHighlightColors = disableCustomMarkings
       ? origHi.analysisHighlightColors
       : isLichessSquare
@@ -1475,7 +1561,6 @@
       ? origHi.analysisHighlightOpacity
       : isLichessSquare ? 0 : 0.8;
     const nextOptions = {
-      arrowColors,
       analysisHighlightColors,
       analysisHighlightOpacity,
       highlightColor: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.move.color : origHi.highlightColor,
@@ -1483,6 +1568,7 @@
       premoveHighlightColor: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.premove.color : origHi.premoveHighlightColor,
       premoveHighlightOpacity: isLichessMoveHi ? LICHESS_MOVE_HIGHLIGHTS.premove.opacity : origHi.premoveHighlightOpacity
     };
+    if (arrowColors) nextOptions.arrowColors = { ...arrowColors };
     game.setOptions(nextOptions);
 
     if (prev && prev.moveHighlightStyle !== moveHighlightStyle) {
@@ -1502,16 +1588,39 @@
           const nextData = item?.data ? { ...item.data } : item?.data;
           if (nextData && typeof nextData === "object") {
             if (item?.type === "arrow") {
-              const targetOpacity = isLichessArrow ? 0 : 0.8;
-              const targetColor = isLichessArrow
-                ? TRANSPARENT_COLOR
-                : resolveChesscomColor("arrow", nextData.keyPressed, arrowColor, highlightColor);
-              if (nextData.opacity !== targetOpacity || nextData.color !== targetColor) {
-                nextData.opacity = targetOpacity;
-                nextData.color = targetColor;
-                item.data.opacity = targetOpacity;
-                item.data.color = targetColor;
-                changed = true;
+              const hasStash = Object.prototype.hasOwnProperty.call(item.data, "ceOriginalColor");
+              if (isLichessArrow && !disableCustomMarkings) {
+                if (nextData.opacity !== 0 || nextData.color !== TRANSPARENT_COLOR) {
+                  hideMarkingData(item.data);
+                  Object.assign(nextData, item.data);
+                  changed = true;
+                }
+              } else {
+                let targetOpacity;
+                let targetColor;
+                if (!disableCustomMarkings && isUserArrow(game, nextData)) {
+                  targetOpacity = 0.8;
+                  targetColor = resolveUserArrowColor(game, nextData.keyPressed, arrowColor);
+                } else if (hasStash) {
+                  // Chess.com's own arrows (and every arrow on analysis/review pages) are only restored, never recolored.
+                  targetOpacity = item.data.ceOriginalOpacity;
+                  targetColor = item.data.ceOriginalColor;
+                }
+                if (targetColor !== undefined && (nextData.opacity !== targetOpacity || nextData.color !== targetColor)) {
+                  for (const data of [nextData, item.data]) {
+                    if (targetOpacity === undefined) delete data.opacity;
+                    else data.opacity = targetOpacity;
+                    data.color = targetColor;
+                  }
+                  changed = true;
+                }
+                if (hasStash) {
+                  delete item.data.ceOriginalColor;
+                  delete item.data.ceOriginalOpacity;
+                  delete nextData.ceOriginalColor;
+                  delete nextData.ceOriginalOpacity;
+                  changed = true;
+                }
               }
             } else if (item?.type === "highlight" && !disableCustomMarkings) {
               const targetOpacity = analysisHighlightOpacity;
@@ -1541,9 +1650,9 @@
     const { liveArrows, snapArrows, soundPack } = getCustomMarkingColors();
     if (!liveArrows && !snapArrows && liveDrawState) clearLiveMarking();
     if (soundPack) preloadSoundPack(soundPack);
-    syncHowlerMute();
-    for (const board of document.querySelectorAll("wc-chess-board, .board")) {
+    for (const board of document.querySelectorAll(BOARD_SELECTOR)) {
       if (board.game) {
+        syncedGames.add(board.game);
         applyMarkingColorsToGame(board.game, force);
         renderLichessMarkingsOnBoard(board);
         renderArrowNumbersOnBoard(board);
@@ -1566,51 +1675,67 @@
     };
   }
 
+  // End sounds only for a not-over -> over transition seen live on the same game instance, never for
+  // finished games that are opened, loaded, or browsed (archive, analysis, review).
+  function isLiveGameEndTransition(prev, state) {
+    if (!prev?.hasGame || prev.isGameOver || !state.isGameOver || state.moveCount <= 0) return false;
+    if (isAnalysisOrReviewPage()) return false;
+    if (prev.white !== state.white || prev.black !== state.black) return false;
+    const delta = state.moveCount - prev.moveCount;
+    return delta >= 0 && delta <= 1;
+  }
+
   function postState(force = false) {
     const state = readState(boundGame);
     const serialized = JSON.stringify(state);
     if (!force && serialized === lastState) return;
     const prev = lastState ? JSON.parse(lastState) : null;
-    const wasGameOver = Boolean(prev?.isGameOver);
     lastState = serialized;
-    if (getCustomMarkingColors().soundPack && !wasGameOver && state.isGameOver && state.moveCount > 0) {
+    if (getCustomMarkingColors().soundPack && isLiveGameEndTransition(prev, state)) {
       playLichessForChesscomCode("game-end", boundGame);
     }
     post({ type: "GAME_STATE", state });
   }
 
+  let lastBindHref = "";
+
   function bind() {
-    syncAllBoardColors();
+    if (document.hidden) return;
     const game = getGame();
+    let hasUnsyncedBoard = false;
+    for (const board of document.querySelectorAll(BOARD_SELECTOR)) {
+      if (board.game && !syncedGames.has(board.game)) {
+        hasUnsyncedBoard = true;
+        break;
+      }
+    }
+    // Cheap path: nothing changed since the last tick (same game, no new boards, same URL).
+    if (game === boundGame && !hasUnsyncedBoard && location.href === lastBindHref) return;
+    lastBindHref = location.href;
+    syncAllBoardColors();
     if (game === boundGame) return;
-    if (boundGame && boundListener && typeof boundGame.offAll === "function") boundGame.offAll(boundListener);
+    if (boundGame && boundListener) {
+      if (typeof boundGame.offAll === "function") boundGame.offAll(boundListener);
+      else if (typeof boundGame.off === "function") boundGame.off(boundListener);
+    }
     boundGame = game;
     boundListener = null;
+    lastState = "";
     if (game && typeof game.onAll === "function") {
       wrapGameInstance(game);
-      boundListener = (event) => {
+      const listener = (event) => {
+        if (game !== boundGame || listener !== boundListener) return;
         wrapGameInstance(game);
-        if (event?.type === "CreateGame" && getCustomMarkingColors().soundPack) {
-          playLichessForChesscomCode("game-start", game);
+        if (event?.type === "CreateGame") {
+          lastState = "";
+          if (getCustomMarkingColors().soundPack) playLichessForChesscomCode("game-start", game);
         }
         if (event?.type === "RendererSet" || event?.type === "Update") {
-          const opts = game.getOptions?.();
-          const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, disableCustomMarkings } = getCustomMarkingColors();
-          const isLichessArrow = arrowStyle === "lichess";
-          const isLichessSquare = squareStyle === "lichess";
-          const isLichessMoveHi = moveHighlightStyle === "lichess";
-          const wantedArrow = isLichessArrow ? TRANSPARENT_COLOR : (arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default);
-          const wantedHighlight = isLichessSquare ? TRANSPARENT_COLOR : (highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
-          const previousColors = appliedColors.get(game);
-          if (
-            (previousColors && previousColors.disableCustomMarkings !== disableCustomMarkings) ||
-            opts?.arrowColors?.default !== wantedArrow ||
-            (!disableCustomMarkings && opts?.analysisHighlightColors?.default !== wantedHighlight) ||
-            (isLichessMoveHi && opts?.premoveHighlightColor !== LICHESS_MOVE_HIGHLIGHTS.premove.color)
-          ) {
+          const colors = getCustomMarkingColors();
+          if (needsMarkingResync(game, colors)) {
             applyMarkingColorsToGame(game, true);
           }
-          if (event?.type === "RendererSet" && isLichessMoveHi) {
+          if (event?.type === "RendererSet" && colors.moveHighlightStyle === "lichess") {
             try {
               game.run?.({ type: "DummyHighlightInitEventName", data: {} });
             } catch {
@@ -1621,7 +1746,8 @@
         renderAllBoards();
         postState();
       };
-      game.onAll(boundListener);
+      boundListener = listener;
+      game.onAll(listener);
     }
     postState(true);
   }
@@ -1637,6 +1763,8 @@
       .trim();
   }
 
+  // Any page script can post to this bridge. Keep it limited to harmless, read-only state/PGN replies and
+  // local re-rendering; never add privileged actions (storage writes, network requests, etc.) here.
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin || event.data?.source !== TO_MAIN) return;
     const { action } = event.data;
@@ -1649,4 +1777,7 @@
 
   bind();
   setInterval(bind, 750);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) bind();
+  });
 })();

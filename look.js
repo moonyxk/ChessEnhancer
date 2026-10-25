@@ -57,9 +57,12 @@
     '.board .highlight[data-type="analysis"][style*="235, 97, 80"]',
     '.board .highlight[data-type="analysis"][style*="235,97,80"]',
     '.board .highlight[data-type="analysis"][style*="#eb6150" i]',
-    '.highlight[style*="235, 97, 80"]',
-    '.highlight[style*="235,97,80"]',
-    '.highlight[style*="#eb6150" i]'
+    'wc-chess-board .highlight[style*="235, 97, 80"]',
+    'wc-chess-board .highlight[style*="235,97,80"]',
+    'wc-chess-board .highlight[style*="#eb6150" i]',
+    '.board .highlight[style*="235, 97, 80"]',
+    '.board .highlight[style*="235,97,80"]',
+    '.board .highlight[style*="#eb6150" i]'
   ].join(", ");
 
   const cssCache = new Map();
@@ -74,10 +77,11 @@
   const MATCHUP_CARDS_SELECTOR = ".live-game-start-component, .game-start-message-component, .matchup-card-component, .vs-component, .board-modal-matchup-component, .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='player'], .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='matchup'], .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='intro']";
   const MODAL_PLAYER_CARDS_SELECTOR = ".board-modal-container-container [class*='player-card' i], .board-modal-container-container [class*='user-card' i], .board-modal-container-container .player-row-component, .board-modal-container-container .player-component, .board-modal-container-container .user-tagline-component";
 
+  // Modal cards cannot be reliably attributed to one player, so they are hidden only for "both".
   function zenScopeSelector(scope) {
     if (scope === "both") return `${TOP_ROW_SELECTOR}, ${BOTTOM_ROW_SELECTOR}, ${MODAL_PLAYER_CARDS_SELECTOR}`;
-    if (scope === "opponent") return `${TOP_ROW_SELECTOR}, ${MODAL_PLAYER_CARDS_SELECTOR}`;
-    if (scope === "own") return `${BOTTOM_ROW_SELECTOR}, ${MODAL_PLAYER_CARDS_SELECTOR}`;
+    if (scope === "opponent") return TOP_ROW_SELECTOR;
+    if (scope === "own") return BOTTOM_ROW_SELECTOR;
     return "";
   }
 
@@ -316,20 +320,34 @@
     return { settings, changed };
   }
 
-  chrome.storage.local.get(["look", "extras", "zen"]).then(async (saved) => {
+  // Re-reads "look" right before writing so concurrent changes are not overwritten.
+  // The migration is idempotent: the migrated value has no retired fields, so its onChanged event does not write again.
+  let lookMigration = Promise.resolve();
+  function migrateStoredLook() {
+    lookMigration = lookMigration.then(async () => {
+      const saved = await chrome.storage.local.get("look");
+      const migrated = removeRetiredLookSettings(saved.look);
+      if (migrated.changed) await chrome.storage.local.set({ look: migrated.settings });
+    }).catch((error) => console.warn("ChessEnhancer: Could not migrate look settings.", error));
+    return lookMigration;
+  }
+
+  chrome.storage.local.get(["look", "extras", "zen"]).then((saved) => {
     const migrated = removeRetiredLookSettings(saved.look);
     look = migrated.settings;
     extras = asObject(saved.extras);
     zen = asObject(saved.zen);
     apply();
-    if (migrated.changed) await chrome.storage.local.set({ look });
-  }).catch((error) => console.warn("ChessEnhancer: Could not load or migrate look settings.", error));
+    if (migrated.changed) migrateStoredLook();
+  }).catch((error) => console.warn("ChessEnhancer: Could not load look settings.", error));
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") return;
     if (changes.extras) extras = asObject(changes.extras.newValue);
     if (changes.look) {
-      look = asObject(changes.look.newValue);
+      const migrated = removeRetiredLookSettings(changes.look.newValue);
+      look = migrated.settings;
+      if (migrated.changed) migrateStoredLook();
     }
     if (changes.zen) zen = asObject(changes.zen.newValue);
     if (changes.look || changes.extras || changes.zen) apply();
