@@ -613,7 +613,7 @@
     const { board, orig, curSq, keyPressed } = liveDrawState;
     const { arrowColor, highlightColor, arrowStyle, squareStyle, liveArrows } = getCustomMarkingColors();
     let svg = board.querySelector?.(":scope > svg.ce-live-marking");
-    if (!liveArrows || !orig || !curSq) {
+    if (!liveArrows || !orig || !curSq || orig === curSq) {
       if (svg) svg.querySelector(":scope > g.ce-live-content")?.replaceChildren();
       liveRenderState.delete(board);
       return;
@@ -648,38 +648,6 @@
 
     const contentGroup = ensureSvgGroup(svg, "ce-live-content");
 
-    if (orig === curSq) {
-      if (isLichessSquare) {
-        const color = resolveLichessColor({ keyPressed }, highlightColor);
-        let circle = contentGroup.querySelector(":scope > circle");
-        if (!circle || contentGroup.children.length !== 1) {
-          circle = document.createElementNS(SVG_NS, "circle");
-          circle.setAttribute("stroke-width", String((3 / 64) * 12.5));
-          circle.setAttribute("fill", "none");
-          circle.setAttribute("opacity", "0.9");
-          circle.setAttribute("r", "5.859375");
-          contentGroup.replaceChildren(circle);
-        }
-        circle.setAttribute("stroke", color);
-        circle.setAttribute("cx", String(from.x));
-        circle.setAttribute("cy", String(from.y));
-      } else {
-        const color = resolveChesscomColor("highlight", keyPressed, arrowColor, highlightColor);
-        let rect = contentGroup.querySelector(":scope > rect");
-        if (!rect || contentGroup.children.length !== 1) {
-          rect = document.createElementNS(SVG_NS, "rect");
-          rect.setAttribute("width", "12.5");
-          rect.setAttribute("height", "12.5");
-          rect.setAttribute("opacity", "0.55");
-          contentGroup.replaceChildren(rect);
-        }
-        rect.setAttribute("x", String(from.x - 6.25));
-        rect.setAttribute("y", String(from.y - 6.25));
-        rect.setAttribute("fill", color);
-      }
-      return;
-    }
-
     if (isLichessArrow) {
       const color = resolveLichessColor({ keyPressed }, arrowColor);
       const markerId = ensureArrowMarker(svg, "ce-lh-live-head", color);
@@ -690,9 +658,9 @@
       let line = contentGroup.querySelector(":scope > line");
       if (!line || contentGroup.children.length !== 1) {
         line = document.createElementNS(SVG_NS, "line");
-        line.setAttribute("stroke-width", String(((10 * 0.85) / 64) * 12.5));
+        line.setAttribute("stroke-width", "1.953125");
         line.setAttribute("stroke-linecap", "round");
-        line.setAttribute("opacity", "0.9");
+        line.setAttribute("opacity", "1");
         contentGroup.replaceChildren(line);
       }
       line.setAttribute("stroke", color);
@@ -705,7 +673,7 @@
       const color = resolveChesscomColor("arrow", keyPressed, arrowColor, highlightColor);
       const polygon = buildChesscomArrowPolygon(from, to);
       polygon.setAttribute("fill", color);
-      polygon.setAttribute("opacity", "0.75");
+      polygon.setAttribute("opacity", "0.8");
       contentGroup.replaceChildren(polygon);
     }
   }
@@ -776,7 +744,7 @@
 
   window.addEventListener("pointerup", (event) => {
     if (!liveDrawState) return;
-    const { board, orig, canSnap } = liveDrawState;
+    const { board, orig, curSq, canSnap } = liveDrawState;
     const { snapArrows, snapMode } = getCustomMarkingColors();
     if (event.button === 2 && snapArrows && canSnap && board && orig) {
       const rawSq = squareAtClientPoint(board, event.clientX, event.clientY);
@@ -793,7 +761,13 @@
         }
       }
     }
-    queueMicrotask(clearLiveMarking);
+    if (!curSq || orig === curSq) {
+      clearLiveMarking();
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (liveDrawState) clearLiveMarking();
+    });
   }, true);
 
   window.addEventListener("pointercancel", () => {
@@ -879,19 +853,31 @@
     }
 
     if (!disableCustomMarkings) {
-      for (const hiEl of board.querySelectorAll?.('.highlight[data-type="analysis"], .highlight[data-test-element="highlight"]') || []) {
+      for (const hiEl of board.querySelectorAll?.('.highlight[data-type="analysis"], .highlight[data-test-element="highlight"], .highlight') || []) {
         const type = hiEl.getAttribute("data-type");
         if (type && type !== "analysis") continue;
+        const styleAttr = (hiEl.getAttribute("style") || "").toLowerCase();
+        const isAnalysisHighlight =
+          type === "analysis" ||
+          styleAttr.includes("235, 97, 80") ||
+          styleAttr.includes("235,97,80") ||
+          styleAttr.includes("#eb6150") ||
+          styleAttr.includes("255, 170, 0") ||
+          styleAttr.includes("172, 206, 89") ||
+          styleAttr.includes("82, 176, 220") ||
+          (highlightColor && styleAttr.includes(highlightColor));
+        if (!isAnalysisHighlight) continue;
         if (isLichessSquare) {
           hiEl.style.setProperty("opacity", "0", "important");
           hiEl.style.setProperty("visibility", "hidden", "important");
           hiEl.style.setProperty("background-color", "transparent", "important");
+          hiEl.style.setProperty("display", "none", "important");
         } else {
+          hiEl.style.removeProperty("display");
           if (hiEl.style.getPropertyValue("visibility") === "hidden") {
             hiEl.style.removeProperty("visibility");
           }
           if (highlightColor) {
-            const styleAttr = (hiEl.getAttribute("style") || "").toLowerCase();
             if (
               styleAttr.includes("235, 97, 80") ||
               styleAttr.includes("235,97,80") ||
