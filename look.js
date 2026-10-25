@@ -25,24 +25,38 @@
   const OWN_STYLE_SELECTOR = 'style[id^="ce-x-look-"], style[id^="ce-x-coords-"]';
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
   const DEFAULT_ARROW_SELECTOR = [
-    '.arrow[style*="255, 170, 0"]',
-    '.arrow[style*="255,170,0"]',
-    '.arrow[style*="#fa0" i]',
-    '.arrow[style*="#ffaa00" i]',
-    '.arrow[fill*="255, 170, 0"]',
-    '.arrow[fill*="255,170,0"]',
-    '.arrow[fill*="#fa0" i]',
-    '.arrow[fill*="#ffaa00" i]',
-    'svg.arrows polygon[data-arrow][style*="255, 170, 0"]',
-    'svg.arrows polygon[data-arrow][style*="255,170,0"]',
-    'svg.arrows polygon[data-arrow][style*="#fa0" i]',
-    'svg.arrows polygon[data-arrow][style*="#ffaa00" i]',
-    'svg.arrows polygon[data-arrow][fill*="255, 170, 0"]',
-    'svg.arrows polygon[data-arrow][fill*="255,170,0"]',
-    'svg.arrows polygon[data-arrow][fill*="#fa0" i]',
-    'svg.arrows polygon[data-arrow][fill*="#ffaa00" i]'
+    'wc-chess-board .arrow[style*="255, 170, 0"]',
+    'wc-chess-board .arrow[style*="255,170,0"]',
+    'wc-chess-board .arrow[style*="#fa0" i]',
+    'wc-chess-board .arrow[style*="#ffaa00" i]',
+    'wc-chess-board .arrow[fill*="255, 170, 0"]',
+    'wc-chess-board .arrow[fill*="255,170,0"]',
+    'wc-chess-board .arrow[fill*="#fa0" i]',
+    'wc-chess-board .arrow[fill*="#ffaa00" i]',
+    '.board .arrow[style*="255, 170, 0"]',
+    '.board .arrow[style*="255,170,0"]',
+    '.board .arrow[style*="#fa0" i]',
+    '.board .arrow[style*="#ffaa00" i]',
+    '.board .arrow[fill*="255, 170, 0"]',
+    '.board .arrow[fill*="255,170,0"]',
+    '.board .arrow[fill*="#fa0" i]',
+    '.board .arrow[fill*="#ffaa00" i]',
+    'svg.arrows [data-arrow][style*="255, 170, 0"]',
+    'svg.arrows [data-arrow][style*="255,170,0"]',
+    'svg.arrows [data-arrow][style*="#fa0" i]',
+    'svg.arrows [data-arrow][style*="#ffaa00" i]',
+    'svg.arrows [data-arrow][fill*="255, 170, 0"]',
+    'svg.arrows [data-arrow][fill*="255,170,0"]',
+    'svg.arrows [data-arrow][fill*="#fa0" i]',
+    'svg.arrows [data-arrow][fill*="#ffaa00" i]'
   ].join(", ");
   const DEFAULT_HIGHLIGHT_SELECTOR = [
+    'wc-chess-board .highlight[data-type="analysis"][style*="235, 97, 80"]',
+    'wc-chess-board .highlight[data-type="analysis"][style*="235,97,80"]',
+    'wc-chess-board .highlight[data-type="analysis"][style*="#eb6150" i]',
+    '.board .highlight[data-type="analysis"][style*="235, 97, 80"]',
+    '.board .highlight[data-type="analysis"][style*="235,97,80"]',
+    '.board .highlight[data-type="analysis"][style*="#eb6150" i]',
     '.highlight[style*="235, 97, 80"]',
     '.highlight[style*="235,97,80"]',
     '.highlight[style*="#eb6150" i]'
@@ -221,12 +235,12 @@
       extUrl
     }, location.origin);
     const markingsRules = [
-      `svg.ce-lichess-markings, svg.ce-live-marking { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 24 !important; overflow: visible !important; }`,
-      `svg.ce-arrow-numbers { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 25 !important; overflow: visible !important; }`,
+      `svg.ce-lichess-markings, svg.ce-live-marking { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 24 !important; overflow: visible !important; transform: translateZ(0); }`,
+      `svg.ce-arrow-numbers { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; pointer-events: none !important; z-index: 25 !important; overflow: visible !important; transform: translateZ(0); }`,
       `svg.ce-arrow-numbers .ce-arrow-number-bg { fill: rgba(20, 20, 22, 0.88); stroke: rgba(255, 255, 255, 0.92); stroke-width: 0.55; }`,
       `svg.ce-arrow-numbers .ce-arrow-number-text { fill: #ffffff; font: 800 3.2px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-anchor: middle; dominant-baseline: central; user-select: none; }`,
-      `html[data-ce-arrow-style="lichess"] wc-chess-board svg.arrows, html[data-ce-arrow-style="lichess"] .board svg.arrows, html[data-ce-arrow-style="lichess"] wc-chess-board svg.arrows *, html[data-ce-arrow-style="lichess"] .board svg.arrows *, html[data-ce-arrow-style="lichess"] wc-chess-board .arrow, html[data-ce-arrow-style="lichess"] .board .arrow { opacity: 0 !important; visibility: hidden !important; display: none !important; }`,
-      `html[data-ce-square-style="lichess"] wc-chess-board .highlight[data-test-element="highlight"][data-type="analysis"], html[data-ce-square-style="lichess"] .board .highlight[data-test-element="highlight"][data-type="analysis"] { opacity: 0 !important; visibility: hidden !important; }`,
+      `html[data-ce-arrow-style="lichess"] wc-chess-board svg.arrows, html[data-ce-arrow-style="lichess"] .board svg.arrows, html[data-ce-arrow-style="lichess"] wc-chess-board svg.arrows *, html[data-ce-arrow-style="lichess"] .board svg.arrows *, html[data-ce-arrow-style="lichess"] wc-chess-board .arrow, html[data-ce-arrow-style="lichess"] .board .arrow { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }`,
+      `html[data-ce-square-style="lichess"] wc-chess-board .highlight[data-test-element="highlight"][data-type="analysis"], html[data-ce-square-style="lichess"] .board .highlight[data-test-element="highlight"][data-type="analysis"], html[data-ce-square-style="lichess"] wc-chess-board .highlight[data-type="analysis"], html[data-ce-square-style="lichess"] .board .highlight[data-type="analysis"] { opacity: 0 !important; visibility: hidden !important; background: transparent !important; background-color: transparent !important; pointer-events: none !important; }`,
       `html[data-ce-move-highlight-style="lichess"] wc-chess-board .highlight[data-type="move"], html[data-ce-move-highlight-style="lichess"] .board .highlight[data-type="move"] { background-color: #9bc700 !important; opacity: 0.41 !important; --background-color: #9bc700 !important; --opacity: 0.41 !important; }`,
       `html[data-ce-move-highlight-style="lichess"] wc-chess-board .highlight[data-type="SelectionHiglight"], html[data-ce-move-highlight-style="lichess"] .board .highlight[data-type="SelectionHiglight"] { background-color: #14551e !important; opacity: 0.5 !important; --background-color: #14551e !important; --opacity: 0.5 !important; }`,
       `html[data-ce-move-highlight-style="lichess"] wc-chess-board .highlight[data-type="premove"], html[data-ce-move-highlight-style="lichess"] .board .highlight[data-type="premove"] { background-color: #141e55 !important; opacity: 0.5 !important; --background-color: #141e55 !important; --opacity: 0.5 !important; }`

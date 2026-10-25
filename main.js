@@ -36,7 +36,12 @@
   const appliedColors = new WeakMap();
   const originalHighlightOptions = new WeakMap();
   const wrappedGames = new WeakSet();
+  const observedBoards = new WeakMap();
   const arrowOrderByBoard = new WeakMap();
+  const lichessRenderState = new WeakMap();
+  const arrowNumbersRenderState = new WeakMap();
+  const liveRenderState = new WeakMap();
+  let inMarkingsChange = false;
   const soundRawCache = new Map();
   const soundBufferCache = new Map();
   let lastGameEndSoundAt = 0;
@@ -562,70 +567,22 @@
     return bestSq;
   }
 
-  function renderLiveMarking() {
-    if (!liveDrawState?.board) return;
-    const { board, orig, curSq, keyPressed } = liveDrawState;
-    const { arrowColor, highlightColor, arrowStyle, squareStyle, liveArrows } = getCustomMarkingColors();
-    let svg = board.querySelector?.(":scope > svg.ce-live-marking");
-    if (!liveArrows || !orig || !curSq) {
-      svg?.remove();
-      return;
+  function ensureSvgDefs(svg) {
+    let defs = svg.querySelector(":scope > defs");
+    if (!defs) {
+      defs = document.createElementNS(SVG_NS, "defs");
+      svg.insertBefore(defs, svg.firstChild);
     }
+    return defs;
+  }
 
-    const flipped = Boolean(board.game?.getOptions?.()?.flipped) || board.classList.contains("flipped");
-    const from = squareCenter(orig, flipped);
-    const to = squareCenter(curSq, flipped);
-    if (!from || !to) {
-      svg?.remove();
-      return;
-    }
-
-    if (!svg) {
-      svg = document.createElementNS(SVG_NS, "svg");
-      svg.setAttribute("viewBox", "0 0 100 100");
-      svg.setAttribute("class", "ce-live-marking");
-      svg.setAttribute("aria-hidden", "true");
-      const numbersSvg = board.querySelector(":scope > svg.ce-arrow-numbers");
-      if (numbersSvg) board.insertBefore(svg, numbersSvg);
-      else board.appendChild(svg);
-    }
-
-    svg.textContent = "";
-    const isLichessArrow = arrowStyle === "lichess";
-    const isLichessSquare = squareStyle === "lichess";
-
-    if (orig === curSq) {
-      if (isLichessSquare) {
-        const color = resolveLichessColor({ keyPressed }, highlightColor);
-        const circle = document.createElementNS(SVG_NS, "circle");
-        circle.setAttribute("stroke", color);
-        circle.setAttribute("stroke-width", String((3 / 64) * 12.5));
-        circle.setAttribute("fill", "none");
-        circle.setAttribute("opacity", "0.9");
-        circle.setAttribute("cx", String(from.x));
-        circle.setAttribute("cy", String(from.y));
-        circle.setAttribute("r", "5.859375");
-        svg.appendChild(circle);
-      } else {
-        const color = resolveChesscomColor("highlight", keyPressed, arrowColor, highlightColor);
-        const rect = document.createElementNS(SVG_NS, "rect");
-        rect.setAttribute("x", String(from.x - 6.25));
-        rect.setAttribute("y", String(from.y - 6.25));
-        rect.setAttribute("width", "12.5");
-        rect.setAttribute("height", "12.5");
-        rect.setAttribute("fill", color);
-        rect.setAttribute("opacity", "0.55");
-        svg.appendChild(rect);
-      }
-      return;
-    }
-
-    if (isLichessArrow) {
-      const color = resolveLichessColor({ keyPressed }, arrowColor);
-      const defs = document.createElementNS(SVG_NS, "defs");
-      const marker = document.createElementNS(SVG_NS, "marker");
-      const markerId = "ce-lh-live-head";
-      marker.setAttribute("id", markerId);
+  function ensureArrowMarker(svg, prefix, color) {
+    const defs = ensureSvgDefs(svg);
+    const id = `${prefix}-${color.replace(/[^a-z0-9]/gi, "")}`;
+    let marker = defs.querySelector(`#${id}`);
+    if (!marker) {
+      marker = document.createElementNS(SVG_NS, "marker");
+      marker.setAttribute("id", id);
       marker.setAttribute("orient", "auto");
       marker.setAttribute("overflow", "visible");
       marker.setAttribute("markerWidth", "4");
@@ -637,41 +594,144 @@
       path.setAttribute("fill", color);
       marker.appendChild(path);
       defs.appendChild(marker);
-      svg.appendChild(defs);
+    }
+    return id;
+  }
 
+  function ensureSvgGroup(svg, className) {
+    let g = svg.querySelector(`:scope > g.${className}`);
+    if (!g) {
+      g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", className);
+      svg.appendChild(g);
+    }
+    return g;
+  }
+
+  function renderLiveMarking() {
+    if (!liveDrawState?.board) return;
+    const { board, orig, curSq, keyPressed } = liveDrawState;
+    const { arrowColor, highlightColor, arrowStyle, squareStyle, liveArrows } = getCustomMarkingColors();
+    let svg = board.querySelector?.(":scope > svg.ce-live-marking");
+    if (!liveArrows || !orig || !curSq) {
+      if (svg) svg.querySelector(":scope > g.ce-live-content")?.replaceChildren();
+      liveRenderState.delete(board);
+      return;
+    }
+
+    const flipped = Boolean(board.game?.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const from = squareCenter(orig, flipped);
+    const to = squareCenter(curSq, flipped);
+    if (!from || !to) {
+      if (svg) svg.querySelector(":scope > g.ce-live-content")?.replaceChildren();
+      liveRenderState.delete(board);
+      return;
+    }
+
+    const isLichessArrow = arrowStyle === "lichess";
+    const isLichessSquare = squareStyle === "lichess";
+    const sig = `${orig}:${curSq}:${keyPressed}:${flipped ? 1 : 0}:${isLichessArrow ? 1 : 0}:${isLichessSquare ? 1 : 0}:${arrowColor}:${highlightColor}`;
+    if (svg && svg.parentNode === board && liveRenderState.get(board) === sig) {
+      return;
+    }
+    liveRenderState.set(board, sig);
+
+    if (!svg) {
+      svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.setAttribute("class", "ce-live-marking");
+      svg.setAttribute("aria-hidden", "true");
+      const numbersSvg = board.querySelector(":scope > svg.ce-arrow-numbers");
+      if (numbersSvg) board.insertBefore(svg, numbersSvg);
+      else board.appendChild(svg);
+    }
+
+    const contentGroup = ensureSvgGroup(svg, "ce-live-content");
+
+    if (orig === curSq) {
+      if (isLichessSquare) {
+        const color = resolveLichessColor({ keyPressed }, highlightColor);
+        let circle = contentGroup.querySelector(":scope > circle");
+        if (!circle || contentGroup.children.length !== 1) {
+          circle = document.createElementNS(SVG_NS, "circle");
+          circle.setAttribute("stroke-width", String((3 / 64) * 12.5));
+          circle.setAttribute("fill", "none");
+          circle.setAttribute("opacity", "0.9");
+          circle.setAttribute("r", "5.859375");
+          contentGroup.replaceChildren(circle);
+        }
+        circle.setAttribute("stroke", color);
+        circle.setAttribute("cx", String(from.x));
+        circle.setAttribute("cy", String(from.y));
+      } else {
+        const color = resolveChesscomColor("highlight", keyPressed, arrowColor, highlightColor);
+        let rect = contentGroup.querySelector(":scope > rect");
+        if (!rect || contentGroup.children.length !== 1) {
+          rect = document.createElementNS(SVG_NS, "rect");
+          rect.setAttribute("width", "12.5");
+          rect.setAttribute("height", "12.5");
+          rect.setAttribute("opacity", "0.55");
+          contentGroup.replaceChildren(rect);
+        }
+        rect.setAttribute("x", String(from.x - 6.25));
+        rect.setAttribute("y", String(from.y - 6.25));
+        rect.setAttribute("fill", color);
+      }
+      return;
+    }
+
+    if (isLichessArrow) {
+      const color = resolveLichessColor({ keyPressed }, arrowColor);
+      const markerId = ensureArrowMarker(svg, "ce-lh-live-head", color);
       const margin = (10 / 64) * 12.5;
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const angle = Math.atan2(dy, dx);
-      const line = document.createElementNS(SVG_NS, "line");
+      let line = contentGroup.querySelector(":scope > line");
+      if (!line || contentGroup.children.length !== 1) {
+        line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("stroke-width", String(((10 * 0.85) / 64) * 12.5));
+        line.setAttribute("stroke-linecap", "round");
+        line.setAttribute("opacity", "0.9");
+        contentGroup.replaceChildren(line);
+      }
       line.setAttribute("stroke", color);
-      line.setAttribute("stroke-width", String(((10 * 0.85) / 64) * 12.5));
-      line.setAttribute("stroke-linecap", "round");
       line.setAttribute("marker-end", `url(#${markerId})`);
-      line.setAttribute("opacity", "0.9");
       line.setAttribute("x1", String(from.x));
       line.setAttribute("y1", String(from.y));
       line.setAttribute("x2", String(to.x - Math.cos(angle) * margin));
       line.setAttribute("y2", String(to.y - Math.sin(angle) * margin));
-      svg.appendChild(line);
     } else {
       const color = resolveChesscomColor("arrow", keyPressed, arrowColor, highlightColor);
       const polygon = buildChesscomArrowPolygon(from, to);
       polygon.setAttribute("fill", color);
       polygon.setAttribute("opacity", "0.75");
-      svg.appendChild(polygon);
+      contentGroup.replaceChildren(polygon);
     }
   }
 
   function clearLiveMarking() {
     if (liveDrawState?.board) {
-      liveDrawState.board.querySelector?.(":scope > svg.ce-live-marking")?.remove();
+      const svg = liveDrawState.board.querySelector?.(":scope > svg.ce-live-marking");
+      if (svg) svg.querySelector(":scope > g.ce-live-content")?.replaceChildren();
+      liveRenderState.delete(liveDrawState.board);
     }
     liveDrawState = null;
   }
 
   window.addEventListener("pointerdown", (event) => {
     getAudioContext();
+    const board = event.target?.closest?.("wc-chess-board, .board");
+    if (board?.game) {
+      const opts = board.game.getOptions?.();
+      const { arrowColor, highlightColor, arrowStyle, squareStyle, disableCustomMarkings } = getCustomMarkingColors();
+      const isLichessArrow = arrowStyle === "lichess";
+      const isLichessSquare = squareStyle === "lichess";
+      const targetArrowColor = isLichessArrow ? TRANSPARENT_COLOR : (arrowColor ? hexToRgba(arrowColor, 0.8) : DEFAULT_ARROW_COLORS.default);
+      const targetHighlightColor = isLichessSquare ? TRANSPARENT_COLOR : (highlightColor || DEFAULT_HIGHLIGHT_COLORS.default);
+      const needForce = opts?.arrowColors?.default !== targetArrowColor || (!disableCustomMarkings && opts?.analysisHighlightColors?.default !== targetHighlightColor);
+      applyMarkingColorsToGame(board.game, needForce);
+    }
     if (event.button === 0 && liveDrawState) {
       clearLiveMarking();
       return;
@@ -679,7 +739,6 @@
     if (event.button !== 2) return;
     const { liveArrows, snapArrows } = getCustomMarkingColors();
     if (!liveArrows && !snapArrows) return;
-    const board = event.target?.closest?.("wc-chess-board, .board");
     if (!board?.game) return;
     const opts = board.game.getOptions?.();
     if (opts && (opts.enabled === false || opts.disableUserMarkings)) return;
@@ -734,7 +793,7 @@
         }
       }
     }
-    clearLiveMarking();
+    queueMicrotask(clearLiveMarking);
   }, true);
 
   window.addEventListener("pointercancel", () => {
@@ -781,44 +840,158 @@
     return customColor || LICHESS_BRUSH_COLORS.default;
   }
 
-  function renderLichessMarkingsOnBoard(board) {
-    const game = board?.game;
-    const { arrowColor, highlightColor, arrowStyle, squareStyle } = getCustomMarkingColors();
+  function syncBoardNativeDomMarkings(board) {
+    if (!board) return;
+    const { arrowColor, highlightColor, arrowStyle, squareStyle, moveHighlightStyle, disableCustomMarkings } = getCustomMarkingColors();
     const isLichessArrow = arrowStyle === "lichess";
     const isLichessSquare = squareStyle === "lichess";
-    for (const nativeArrowEl of board?.querySelectorAll?.("svg.arrows, svg.arrows polygon, .arrow") || []) {
+    const isLichessMoveHi = moveHighlightStyle === "lichess";
+
+    for (const nativeArrowEl of board.querySelectorAll?.("svg.arrows, svg.arrows polygon, svg.arrows [data-arrow], .arrow") || []) {
       if (isLichessArrow) {
         nativeArrowEl.style.setProperty("opacity", "0", "important");
         nativeArrowEl.style.setProperty("visibility", "hidden", "important");
-        nativeArrowEl.style.setProperty("display", "none", "important");
+        nativeArrowEl.style.setProperty("pointer-events", "none", "important");
       } else {
         nativeArrowEl.style.removeProperty("opacity");
         nativeArrowEl.style.removeProperty("visibility");
+        nativeArrowEl.style.removeProperty("pointer-events");
         nativeArrowEl.style.removeProperty("display");
+        if (arrowColor && (nativeArrowEl.matches?.("[data-arrow], polygon, .arrow") || nativeArrowEl.tagName?.toLowerCase() === "polygon")) {
+          const styleAttr = (nativeArrowEl.getAttribute("style") || "").toLowerCase();
+          const fillAttr = (nativeArrowEl.getAttribute("fill") || "").toLowerCase();
+          if (
+            styleAttr.includes("255, 170, 0") ||
+            styleAttr.includes("255,170,0") ||
+            styleAttr.includes("#fa0") ||
+            styleAttr.includes("#ffaa00") ||
+            fillAttr.includes("255, 170, 0") ||
+            fillAttr.includes("255,170,0") ||
+            fillAttr.includes("#fa0") ||
+            fillAttr.includes("#ffaa00")
+          ) {
+            const customRgba = hexToRgba(arrowColor, 0.8);
+            nativeArrowEl.style.fill = customRgba;
+            if (nativeArrowEl.hasAttribute("fill")) nativeArrowEl.setAttribute("fill", customRgba);
+          }
+        }
       }
     }
-    let svg = board?.querySelector?.(":scope > svg.ce-lichess-markings");
+
+    if (!disableCustomMarkings) {
+      for (const hiEl of board.querySelectorAll?.('.highlight[data-type="analysis"], .highlight[data-test-element="highlight"]') || []) {
+        const type = hiEl.getAttribute("data-type");
+        if (type && type !== "analysis") continue;
+        if (isLichessSquare) {
+          hiEl.style.setProperty("opacity", "0", "important");
+          hiEl.style.setProperty("visibility", "hidden", "important");
+          hiEl.style.setProperty("background-color", "transparent", "important");
+        } else {
+          if (hiEl.style.getPropertyValue("visibility") === "hidden") {
+            hiEl.style.removeProperty("visibility");
+          }
+          if (highlightColor) {
+            const styleAttr = (hiEl.getAttribute("style") || "").toLowerCase();
+            if (
+              styleAttr.includes("235, 97, 80") ||
+              styleAttr.includes("235,97,80") ||
+              styleAttr.includes("#eb6150")
+            ) {
+              hiEl.style.backgroundColor = highlightColor;
+              hiEl.style.opacity = "0.8";
+            }
+          }
+        }
+      }
+    }
+
+    if (isLichessMoveHi) {
+      for (const [type, ov] of Object.entries(LICHESS_MOVE_HIGHLIGHTS)) {
+        for (const el of board.querySelectorAll?.(`.highlight[data-type="${type}"]`) || []) {
+          if (el.style.backgroundColor !== ov.color) el.style.backgroundColor = ov.color;
+          if (el.style.opacity !== String(ov.opacity)) el.style.opacity = String(ov.opacity);
+        }
+      }
+    }
+  }
+
+  function observeBoardDom(board) {
+    if (!board || observedBoards.has(board)) return;
+    let syncing = false;
+    const obs = new MutationObserver((mutations) => {
+      if (syncing) return;
+      let relevant = false;
+      for (const m of mutations) {
+        if (m.target?.closest?.("svg.ce-lichess-markings, svg.ce-arrow-numbers, svg.ce-live-marking")) continue;
+        relevant = true;
+        break;
+      }
+      if (!relevant) return;
+      syncing = true;
+      try {
+        syncBoardNativeDomMarkings(board);
+        renderLichessMarkingsOnBoard(board);
+        renderArrowNumbersOnBoard(board);
+      } finally {
+        syncing = false;
+      }
+    });
+    obs.observe(board, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "fill", "data-type"]
+    });
+    observedBoards.set(board, obs);
+  }
+
+  function renderLichessMarkingsOnBoard(board) {
+    if (!board) return;
+    observeBoardDom(board);
+    syncBoardNativeDomMarkings(board);
+    const game = board.game;
+    const { arrowColor, highlightColor, arrowStyle, squareStyle } = getCustomMarkingColors();
+    const isLichessArrow = arrowStyle === "lichess";
+    const isLichessSquare = squareStyle === "lichess";
+    let svg = board.querySelector?.(":scope > svg.ce-lichess-markings");
     if (!game || (!isLichessArrow && !isLichessSquare) || typeof game.markings?.getAll !== "function") {
-      svg?.remove();
+      if (svg) {
+        svg.querySelector(":scope > g.ce-lh-highlights")?.replaceChildren();
+        svg.querySelector(":scope > g.ce-lh-arrows")?.replaceChildren();
+      }
+      lichessRenderState.delete(board);
       return;
     }
     const allMarkings = game.markings.getAll();
-    if (!Array.isArray(allMarkings) || !allMarkings.length) {
-      svg?.remove();
-      return;
-    }
-    const highlights = isLichessSquare
+    const highlights = isLichessSquare && Array.isArray(allMarkings)
       ? allMarkings.filter((item) => item?.type === "highlight" && item?.data?.square)
       : [];
-    const arrows = isLichessArrow
+    const arrows = isLichessArrow && Array.isArray(allMarkings)
       ? allMarkings.filter((item) => item?.type === "arrow" && item?.data?.from && item?.data?.to && !item?.data?.pointerFinger)
       : [];
     if (!highlights.length && !arrows.length) {
-      svg?.remove();
+      if (svg) {
+        svg.querySelector(":scope > g.ce-lh-highlights")?.replaceChildren();
+        svg.querySelector(":scope > g.ce-lh-arrows")?.replaceChildren();
+      }
+      lichessRenderState.delete(board);
       return;
     }
 
     const flipped = Boolean(game.getOptions?.()?.flipped) || board.classList.contains("flipped");
+    const sigParts = [`f:${flipped ? 1 : 0}`, `ac:${arrowColor}`, `hc:${highlightColor}`, `as:${isLichessArrow ? 1 : 0}`, `ss:${isLichessSquare ? 1 : 0}`];
+    for (const h of highlights) {
+      sigParts.push(`h:${h.data.square}:${h.data.keyPressed || ""}:${h.data.color || ""}`);
+    }
+    for (const a of arrows) {
+      sigParts.push(`a:${a.data.from}${a.data.to}:${a.data.keyPressed || ""}:${a.data.color || ""}`);
+    }
+    const sig = sigParts.join("|");
+    if (svg && svg.parentNode === board && lichessRenderState.get(board) === sig) {
+      return;
+    }
+    lichessRenderState.set(board, sig);
+
     const destCounts = new Map();
     for (const arrow of arrows) {
       const dest = arrow.data.to;
@@ -835,83 +1008,101 @@
       else board.appendChild(svg);
     }
 
-    svg.textContent = "";
-    const defs = document.createElementNS(SVG_NS, "defs");
-    svg.appendChild(defs);
-    const markers = new Map();
+    ensureSvgDefs(svg);
+    const hiGroup = ensureSvgGroup(svg, "ce-lh-highlights");
+    const arrowGroup = ensureSvgGroup(svg, "ce-lh-arrows");
 
-    const ensureMarker = (color) => {
-      const id = `ce-lh-head-${color.replace(/[^a-z0-9]/gi, "")}`;
-      if (!markers.has(id)) {
-        const marker = document.createElementNS(SVG_NS, "marker");
-        marker.setAttribute("id", id);
-        marker.setAttribute("orient", "auto");
-        marker.setAttribute("overflow", "visible");
-        marker.setAttribute("markerWidth", "4");
-        marker.setAttribute("markerHeight", "4");
-        marker.setAttribute("refX", "2.05");
-        marker.setAttribute("refY", "2");
-        const path = document.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", "M0,0 V4 L3,2 Z");
-        path.setAttribute("fill", color);
-        marker.appendChild(path);
-        defs.appendChild(marker);
-        markers.set(id, true);
-      }
-      return id;
-    };
-
-    const g = document.createElementNS(SVG_NS, "g");
-    svg.appendChild(g);
+    const existingHi = new Map();
+    for (const el of hiGroup.children) {
+      const k = el.getAttribute("data-ce-key");
+      if (k) existingHi.set(k, el);
+    }
+    const activeHiKeys = new Set();
 
     for (const item of highlights) {
-      const center = squareCenter(item.data.square, flipped);
+      const sq = item.data.square;
+      const center = squareCenter(sq, flipped);
       if (!center) continue;
       const color = resolveLichessColor(item.data, highlightColor);
-      const circle = document.createElementNS(SVG_NS, "circle");
-      circle.setAttribute("stroke", color);
-      circle.setAttribute("stroke-width", "0.78125");
-      circle.setAttribute("fill", "none");
-      circle.setAttribute("opacity", "1");
-      circle.setAttribute("cx", String(center.x));
-      circle.setAttribute("cy", String(center.y));
-      circle.setAttribute("r", "5.859375");
-      g.appendChild(circle);
+      const key = `sq:${sq}`;
+      activeHiKeys.add(key);
+      let circle = existingHi.get(key);
+      if (!circle) {
+        circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("data-ce-key", key);
+        circle.setAttribute("stroke-width", "0.78125");
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("opacity", "1");
+        circle.setAttribute("r", "5.859375");
+        hiGroup.appendChild(circle);
+      }
+      if (circle.getAttribute("stroke") !== color) circle.setAttribute("stroke", color);
+      if (circle.getAttribute("cx") !== String(center.x)) circle.setAttribute("cx", String(center.x));
+      if (circle.getAttribute("cy") !== String(center.y)) circle.setAttribute("cy", String(center.y));
     }
 
+    for (const [k, el] of existingHi) {
+      if (!activeHiKeys.has(k)) el.remove();
+    }
+
+    const existingArrows = new Map();
+    for (const el of arrowGroup.children) {
+      const k = el.getAttribute("data-ce-key");
+      if (k) existingArrows.set(k, el);
+    }
+    const activeArrowKeys = new Set();
+
     for (const item of arrows) {
-      const from = squareCenter(item.data.from, flipped);
-      const to = squareCenter(item.data.to, flipped);
+      const fromSq = item.data.from;
+      const toSq = item.data.to;
+      const from = squareCenter(fromSq, flipped);
+      const to = squareCenter(toSq, flipped);
       if (!from || !to) continue;
       const color = resolveLichessColor(item.data, arrowColor);
-      const markerId = ensureMarker(color);
-      const shorten = (destCounts.get(item.data.to) || 0) > 1;
+      const markerId = ensureArrowMarker(svg, "ce-lh-head", color);
+      const shorten = (destCounts.get(toSq) || 0) > 1;
       const margin = shorten ? (20 / 64) * 12.5 : (10 / 64) * 12.5;
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const angle = Math.atan2(dy, dx);
-      const xo = Math.cos(angle) * margin;
-      const yo = Math.sin(angle) * margin;
-      const line = document.createElementNS(SVG_NS, "line");
-      line.setAttribute("stroke", color);
-      line.setAttribute("stroke-width", "1.953125");
-      line.setAttribute("stroke-linecap", "round");
-      line.setAttribute("marker-end", `url(#${markerId})`);
-      line.setAttribute("opacity", "1");
-      line.setAttribute("x1", String(from.x));
-      line.setAttribute("y1", String(from.y));
-      line.setAttribute("x2", String(to.x - xo));
-      line.setAttribute("y2", String(to.y - yo));
-      g.appendChild(line);
+      const x1 = String(from.x);
+      const y1 = String(from.y);
+      const x2 = String(to.x - Math.cos(angle) * margin);
+      const y2 = String(to.y - Math.sin(angle) * margin);
+      const markerUrl = `url(#${markerId})`;
+      const key = `ar:${fromSq}${toSq}`;
+      activeArrowKeys.add(key);
+
+      let line = existingArrows.get(key);
+      if (!line) {
+        line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("data-ce-key", key);
+        line.setAttribute("stroke-width", "1.953125");
+        line.setAttribute("stroke-linecap", "round");
+        line.setAttribute("opacity", "1");
+        arrowGroup.appendChild(line);
+      }
+      if (line.getAttribute("stroke") !== color) line.setAttribute("stroke", color);
+      if (line.getAttribute("marker-end") !== markerUrl) line.setAttribute("marker-end", markerUrl);
+      if (line.getAttribute("x1") !== x1) line.setAttribute("x1", x1);
+      if (line.getAttribute("y1") !== y1) line.setAttribute("y1", y1);
+      if (line.getAttribute("x2") !== x2) line.setAttribute("x2", x2);
+      if (line.getAttribute("y2") !== y2) line.setAttribute("y2", y2);
+    }
+
+    for (const [k, el] of existingArrows) {
+      if (!activeArrowKeys.has(k)) el.remove();
     }
   }
 
   function renderArrowNumbersOnBoard(board) {
-    const game = board?.game;
+    if (!board) return;
+    const game = board.game;
     const { arrowNumbers } = getCustomMarkingColors();
-    let svg = board?.querySelector?.(":scope > svg.ce-arrow-numbers");
+    let svg = board.querySelector?.(":scope > svg.ce-arrow-numbers");
     if (!game || !arrowNumbers || typeof game.markings?.getAll !== "function") {
-      svg?.remove();
+      if (svg) svg.replaceChildren();
+      arrowNumbersRenderState.delete(board);
       return;
     }
     const allMarkings = game.markings.getAll();
@@ -932,13 +1123,20 @@
     arrowOrderByBoard.set(board, nextOrder);
 
     if (!arrows.length) {
-      svg?.remove();
+      if (svg) svg.replaceChildren();
+      arrowNumbersRenderState.delete(board);
       return;
     }
 
     const flipped = Boolean(game.getOptions?.()?.flipped) || board.classList.contains("flipped");
     const { arrowStyle } = getCustomMarkingColors();
     const straightKnight = arrowStyle === "lichess";
+    const sig = `${flipped ? 1 : 0}:${straightKnight ? 1 : 0}:${nextOrder.join(",")}`;
+    if (svg && svg.parentNode === board && arrowNumbersRenderState.get(board) === sig) {
+      return;
+    }
+    arrowNumbersRenderState.set(board, sig);
+
     const arrowByKey = new Map(arrows.map((arrow) => [arrow.key || `${arrow.data.from}${arrow.data.to}`, arrow]));
     const posGroups = new Map();
     nextOrder.forEach((key, index) => {
@@ -960,35 +1158,67 @@
       board.appendChild(svg);
     }
 
-    svg.textContent = "";
-    for (const { x, y, nums } of posGroups.values()) {
+    const existingBadges = new Map();
+    for (const el of svg.children) {
+      const k = el.getAttribute("data-ce-pos");
+      if (k) existingBadges.set(k, el);
+    }
+    const activeBadgeKeys = new Set();
+
+    for (const [posKey, { x, y, nums }] of posGroups.entries()) {
       const label = nums.join(",");
-      const g = document.createElementNS(SVG_NS, "g");
-      if (label.length <= 2) {
-        const circle = document.createElementNS(SVG_NS, "circle");
-        circle.setAttribute("class", "ce-arrow-number-bg");
-        circle.setAttribute("cx", String(x));
-        circle.setAttribute("cy", String(y));
-        circle.setAttribute("r", label.length === 1 ? "2.4" : "2.8");
-        g.appendChild(circle);
-      } else {
-        const width = Math.max(5.6, label.length * 1.9 + 2.2);
-        const rect = document.createElementNS(SVG_NS, "rect");
-        rect.setAttribute("class", "ce-arrow-number-bg");
-        rect.setAttribute("x", String(x - width / 2));
-        rect.setAttribute("y", String(y - 2.4));
-        rect.setAttribute("width", String(width));
-        rect.setAttribute("height", "4.8");
-        rect.setAttribute("rx", "2.4");
-        g.appendChild(rect);
+      const badgeKey = `${posKey}:${label.length <= 2 ? "c" : "r"}`;
+      activeBadgeKeys.add(badgeKey);
+      let g = existingBadges.get(badgeKey);
+      if (!g) {
+        g = document.createElementNS(SVG_NS, "g");
+        g.setAttribute("data-ce-pos", badgeKey);
+        if (label.length <= 2) {
+          const circle = document.createElementNS(SVG_NS, "circle");
+          circle.setAttribute("class", "ce-arrow-number-bg");
+          g.appendChild(circle);
+        } else {
+          const rect = document.createElementNS(SVG_NS, "rect");
+          rect.setAttribute("class", "ce-arrow-number-bg");
+          rect.setAttribute("height", "4.8");
+          rect.setAttribute("rx", "2.4");
+          g.appendChild(rect);
+        }
+        const text = document.createElementNS(SVG_NS, "text");
+        text.setAttribute("class", "ce-arrow-number-text");
+        g.appendChild(text);
+        svg.appendChild(g);
       }
-      const text = document.createElementNS(SVG_NS, "text");
-      text.setAttribute("class", "ce-arrow-number-text");
-      text.setAttribute("x", String(x));
-      text.setAttribute("y", String(y));
-      text.textContent = label;
-      g.appendChild(text);
-      svg.appendChild(g);
+      const shape = g.firstElementChild;
+      const text = g.lastElementChild;
+      if (label.length <= 2 && shape) {
+        shape.setAttribute("cx", String(x));
+        shape.setAttribute("cy", String(y));
+        shape.setAttribute("r", label.length === 1 ? "2.4" : "2.8");
+      } else if (shape) {
+        const width = Math.max(5.6, label.length * 1.9 + 2.2);
+        shape.setAttribute("x", String(x - width / 2));
+        shape.setAttribute("y", String(y - 2.4));
+        shape.setAttribute("width", String(width));
+      }
+      if (text) {
+        text.setAttribute("x", String(x));
+        text.setAttribute("y", String(y));
+        if (text.textContent !== label) text.textContent = label;
+      }
+    }
+
+    for (const [k, el] of existingBadges) {
+      if (!activeBadgeKeys.has(k)) el.remove();
+    }
+  }
+
+  function renderAllBoards() {
+    for (const board of document.querySelectorAll("wc-chess-board, .board")) {
+      if (board.game) {
+        renderLichessMarkingsOnBoard(board);
+        renderArrowNumbersOnBoard(board);
+      }
     }
   }
 
@@ -1032,48 +1262,156 @@
       };
       if (typeof markings.addOne === "function") {
         const origAddOne = markings.addOne.bind(markings);
-        markings.addOne = (item, ...rest) => origAddOne(patchMarkingItem(item), ...rest);
+        markings.addOne = (item, ...rest) => {
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origAddOne(patchMarkingItem(item), ...rest);
+            if (!wasInChange) {
+              clearLiveMarking();
+              renderAllBoards();
+            }
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
+          }
+        };
       }
       if (typeof markings.addMany === "function") {
         const origAddMany = markings.addMany.bind(markings);
-        markings.addMany = (items, ...rest) => origAddMany(Array.isArray(items) ? items.map(patchMarkingItem) : items, ...rest);
+        markings.addMany = (items, ...rest) => {
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origAddMany(Array.isArray(items) ? items.map(patchMarkingItem) : items, ...rest);
+            if (!wasInChange) {
+              clearLiveMarking();
+              renderAllBoards();
+            }
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
+          }
+        };
       }
       if (typeof markings.toggleOne === "function") {
         const origToggleOne = markings.toggleOne.bind(markings);
-        markings.toggleOne = (item, ...rest) => origToggleOne(patchMarkingItem(item), ...rest);
+        markings.toggleOne = (item, ...rest) => {
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origToggleOne(patchMarkingItem(item), ...rest);
+            if (!wasInChange) {
+              clearLiveMarking();
+              renderAllBoards();
+            }
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
+          }
+        };
+      }
+      if (typeof markings.removeOne === "function") {
+        const origRemoveOne = markings.removeOne.bind(markings);
+        markings.removeOne = (...args) => {
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origRemoveOne(...args);
+            if (!wasInChange) renderAllBoards();
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
+          }
+        };
+      }
+      if (typeof markings.removeMany === "function") {
+        const origRemoveMany = markings.removeMany.bind(markings);
+        markings.removeMany = (...args) => {
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origRemoveMany(...args);
+            if (!wasInChange) renderAllBoards();
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
+          }
+        };
+      }
+      if (typeof markings.removeAll === "function") {
+        const origRemoveAll = markings.removeAll.bind(markings);
+        markings.removeAll = (...args) => {
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origRemoveAll(...args);
+            if (!wasInChange) renderAllBoards();
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
+          }
+        };
       }
       if (typeof markings.update === "function") {
         const origUpdateMarkings = markings.update.bind(markings);
         markings.update = (...args) => {
-          const res = origUpdateMarkings(...args);
-          if (Array.isArray(res?.toAdd)) res.toAdd.forEach(patchMarkingItem);
-          if (typeof markings.getAll === "function") {
-            const all = markings.getAll();
-            if (Array.isArray(all)) all.forEach(patchMarkingItem);
+          const wasInChange = inMarkingsChange;
+          inMarkingsChange = true;
+          try {
+            const res = origUpdateMarkings(...args);
+            if (Array.isArray(res?.toAdd)) res.toAdd.forEach(patchMarkingItem);
+            if (typeof markings.getAll === "function") {
+              const all = markings.getAll();
+              if (Array.isArray(all)) all.forEach(patchMarkingItem);
+            }
+            if (!wasInChange) {
+              clearLiveMarking();
+              renderAllBoards();
+            }
+            return res;
+          } finally {
+            inMarkingsChange = wasInChange;
           }
-          return res;
         };
       }
     }
 
     const highlights = game.highlights;
-    if (highlights && typeof highlights.update === "function" && !highlights.__ceWrapped) {
-      const origUpdate = highlights.update.bind(highlights);
+    if (highlights && !highlights.__ceWrapped) {
       highlights.__ceWrapped = true;
-      highlights.update = (...args) => {
-        const res = origUpdate(...args);
+      const patchMoveHighlightItem = (item) => {
+        if (!item?.data || typeof item.data !== "object") return item;
         if (getCustomMarkingColors().moveHighlightStyle === "lichess") {
-          const all = typeof highlights.getAll === "function" ? highlights.getAll() : [];
-          for (const item of [...all, ...(res?.toAdd || [])]) {
-            const ov = LICHESS_MOVE_HIGHLIGHTS[item?.data?.type];
-            if (ov) {
-              item.data.color = ov.color;
-              item.data.opacity = ov.opacity;
-            }
+          const ov = LICHESS_MOVE_HIGHLIGHTS[item.data.type];
+          if (ov) {
+            item.data.color = ov.color;
+            item.data.opacity = ov.opacity;
           }
         }
-        return res;
+        return item;
       };
+      if (typeof highlights.addOne === "function") {
+        const origAddOneHi = highlights.addOne.bind(highlights);
+        highlights.addOne = (item, ...rest) => origAddOneHi(patchMoveHighlightItem(item), ...rest);
+      }
+      if (typeof highlights.addMany === "function") {
+        const origAddManyHi = highlights.addMany.bind(highlights);
+        highlights.addMany = (items, ...rest) => origAddManyHi(Array.isArray(items) ? items.map(patchMoveHighlightItem) : items, ...rest);
+      }
+      if (typeof highlights.update === "function") {
+        const origUpdate = highlights.update.bind(highlights);
+        highlights.update = (...args) => {
+          const res = origUpdate(...args);
+          if (getCustomMarkingColors().moveHighlightStyle === "lichess") {
+            const all = typeof highlights.getAll === "function" ? highlights.getAll() : [];
+            for (const item of [...all, ...(res?.toAdd || [])]) {
+              patchMoveHighlightItem(item);
+            }
+          }
+          return res;
+        };
+      }
     }
 
     wrappedGames.add(game);
@@ -1172,26 +1510,43 @@
     const markings = game.markings;
     if (markings && typeof markings.getAll === "function") {
       const current = markings.getAll();
-      if (Array.isArray(current) && current.length > 0 && typeof markings.removeMany === "function" && typeof markings.addMany === "function") {
+      if (Array.isArray(current) && current.length > 0) {
+        let changed = false;
         const snapshots = current.map((item) => {
           const nextData = item?.data ? { ...item.data } : item?.data;
           if (nextData && typeof nextData === "object") {
             if (item?.type === "arrow") {
-              nextData.opacity = isLichessArrow ? 0 : 0.8;
-              nextData.color = isLichessArrow
+              const targetOpacity = isLichessArrow ? 0 : 0.8;
+              const targetColor = isLichessArrow
                 ? TRANSPARENT_COLOR
                 : resolveChesscomColor("arrow", nextData.keyPressed, arrowColor, highlightColor);
+              if (nextData.opacity !== targetOpacity || nextData.color !== targetColor) {
+                nextData.opacity = targetOpacity;
+                nextData.color = targetColor;
+                item.data.opacity = targetOpacity;
+                item.data.color = targetColor;
+                changed = true;
+              }
             } else if (item?.type === "highlight" && !disableCustomMarkings) {
-              nextData.opacity = analysisHighlightOpacity;
-              nextData.color = isLichessSquare
+              const targetOpacity = analysisHighlightOpacity;
+              const targetColor = isLichessSquare
                 ? TRANSPARENT_COLOR
                 : resolveChesscomColor("highlight", nextData.keyPressed, arrowColor, highlightColor);
+              if (nextData.opacity !== targetOpacity || nextData.color !== targetColor) {
+                nextData.opacity = targetOpacity;
+                nextData.color = targetColor;
+                item.data.opacity = targetOpacity;
+                item.data.color = targetColor;
+                changed = true;
+              }
             }
           }
           return { ...item, data: nextData };
         });
-        markings.removeMany(snapshots.map((item) => item.key));
-        markings.addMany(snapshots);
+        if (changed && typeof markings.removeMany === "function" && typeof markings.addMany === "function") {
+          markings.removeMany(snapshots.map((item) => item.key));
+          markings.addMany(snapshots);
+        }
       }
     }
   }
@@ -1277,12 +1632,7 @@
             }
           }
         }
-        for (const board of document.querySelectorAll("wc-chess-board, .board")) {
-          if (board.game) {
-            renderLichessMarkingsOnBoard(board);
-            renderArrowNumbersOnBoard(board);
-          }
-        }
+        renderAllBoards();
         postState();
       };
       game.onAll(boundListener);
