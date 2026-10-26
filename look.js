@@ -71,7 +71,10 @@
   let extras = {};
   let zen = {};
   let reorderQueued = false;
-  const ZEN_AVATAR_URL = chrome.runtime.getURL("assets/zen-avatar.png");
+  const ZEN_AVATAR_URLS = {
+    opponent: chrome.runtime.getURL("assets/zen-enemy-avatar.png"),
+    own: chrome.runtime.getURL("assets/zen-me-avatar.png")
+  };
   const TOP_ROW_SELECTOR = ".board-layout-top .player-row-component, .board-layout-top .player-component, #board-layout-player-top .player-row-component, #board-layout-player-top .player-component, #board-layout-player-top";
   const BOTTOM_ROW_SELECTOR = ".board-layout-bottom .player-row-component, .board-layout-bottom .player-component, #board-layout-player-bottom .player-row-component, #board-layout-player-bottom .player-component, #board-layout-player-bottom";
   const MATCHUP_CARDS_SELECTOR = ".live-game-start-component, .game-start-message-component, .matchup-card-component, .vs-component, .board-modal-matchup-component, .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='player'], .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='matchup'], .board-modal-container-container:not(:has(.game-over-modal-content, .game-over-header-component, .game-over-stat-card-rating, .daily-game-footer-game-over, .live-game-buttons-game-over, .game-over-buttons-button)) [class*='intro']";
@@ -83,6 +86,13 @@
     if (scope === "opponent") return TOP_ROW_SELECTOR;
     if (scope === "own") return BOTTOM_ROW_SELECTOR;
     return "";
+  }
+
+  function zenAvatarScopes(scope) {
+    const scopes = [];
+    if (scope === "both" || scope === "opponent") scopes.push([TOP_ROW_SELECTOR, ZEN_AVATAR_URLS.opponent]);
+    if (scope === "both" || scope === "own") scopes.push([BOTTOM_ROW_SELECTOR, ZEN_AVATAR_URLS.own]);
+    return scopes;
   }
 
   function applyZenEarly() {
@@ -102,10 +112,10 @@
     if (ratingSel) {
       rules.push(`${ratingSel.split(", ").map((s) => `${s} .cc-user-rating-white:not([data-ce-rating-mask]), ${s} [class*="cc-user-rating-"]:not([data-ce-rating-mask]), ${s} [data-test-element="user-tagline-rating"]:not([data-ce-rating-mask]), ${s} .rating-score-rating:not([data-ce-rating-mask]), ${s} .user-tagline-rating:not([data-ce-rating-mask])`).join(", ")} { visibility: hidden !important; }`);
     }
-    const avatarSel = zenScopeSelector(zen.avatar);
-    if (avatarSel) {
-      rules.push(`${avatarSel.split(", ").map((s) => `${s} .cc-avatar-component:not(img), ${s} .player-row-avatar:not(img), ${s} .user-avatar-component:not(img)`).join(", ")} { background: url("${ZEN_AVATAR_URL}") center / cover no-repeat !important; }`);
-      rules.push(`${avatarSel.split(", ").map((s) => `${s} .cc-avatar-component img, ${s} .player-row-avatar img, ${s} .user-avatar-component img, ${s} img.cc-avatar-component, ${s} img.player-row-avatar, ${s} img.user-avatar-component, ${s} .cc-avatar-img, ${s} img.user-avatar-image`).join(", ")} { content: url("${ZEN_AVATAR_URL}") !important; }`);
+    for (const [avatarScope, avatarUrl] of zenAvatarScopes(zen.avatar)) {
+      const selectors = avatarScope.split(", ");
+      rules.push(`${selectors.map((s) => `${s} .cc-avatar-component:not(img), ${s} .player-row-avatar:not(img), ${s} .user-avatar-component:not(img)`).join(", ")} { background: url("${avatarUrl}") center / cover no-repeat !important; }`);
+      rules.push(`${selectors.map((s) => `${s} .cc-avatar-component img, ${s} .player-row-avatar img, ${s} .user-avatar-component img, ${s} img.cc-avatar-component, ${s} img.player-row-avatar, ${s} img.user-avatar-component, ${s} .cc-avatar-img, ${s} img.user-avatar-image`).join(", ")} { content: url("${avatarUrl}") !important; }`);
     }
     const flagSel = zenScopeSelector(zen.flag);
     if (flagSel) {
